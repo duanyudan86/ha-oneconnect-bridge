@@ -904,6 +904,85 @@ children:
   #     - sid: commonFaultDetection
   #       entities: [binary_sensor.REPLACE_WITH_BOILER_FAULT, sensor.REPLACE_WITH_BOILER_FAULT_CODE]
 
+  # 品牌机型：燃气热水器 JSQ30-X3 Ultra（prodId 2SCJ，device_type 124，manufacturer 147）
+  # 出水温度 current 与设定温度 target 都在 temperature 一条服务里，可共绑一个 climate 实体；
+  # Profile 另有 bathMode（洗浴模式）、zeroColdSwitch、zeroColdMode、zeroColdTime、
+  # boostMode（增压大水量）、inchingSwitch（点动）、scheduledZeroColdSwitch 等可选服务，
+  # 需要时按同样写法补上，未选中、未绑定的服务不会上报也不会下发。
+  # boiler_2scj:
+  #   product:
+  #     prod_id: 2SCJ
+  #     sub_prod_id: "00"
+  #     device_type: "124"
+  #     manufacturer: "147"
+  #     model: JSQ30-X3 Ultra
+  #     friendly_name: 燃气热水器
+  #     room: 厨房
+  #     protocol_type: 1
+  #     setup_type: 0
+  #     known_fields_only: true
+  #     services:
+  #       - st: switch
+  #         sid: switch
+  #         contract:
+  #           on_type: bool
+  #       - st: temperature
+  #         sid: temperature
+  #         contract:
+  #           field: current
+  #           target_field: target
+  #       - st: status
+  #         sid: status
+  #         contract:
+  #           states:
+  #             待机: 0
+  #             加热中: 1
+  #             零冷水加热中: 2
+  #             零冷水保温中: 3
+  #             故障: 4
+  #       - st: fault
+  #         sid: commonFaultDetection
+  #         contract:
+  #           fields: [status, code, message]
+  #           kinds:
+  #             status: {kind: bool, integer: true}
+  #             code:
+  #               kind: enum
+  #               values:
+  #                 出水传感器故障: 100
+  #                 意外熄火: 101
+  #                 伪火故障: 102
+  #                 温控器故障: 103
+  #                 超温故障: 104
+  #                 风机故障: 105
+  #                 燃气阀故障: 106
+  #                 水泵故障: 107
+  #                 CO故障: 108
+  #                 超时故障: 109
+  #                 进水温度传感器故障: 110
+  #                 点火失败: 111
+  #                 残火故障: 112
+  #                 风压开关误接通故障: 113
+  #                 风压开关无法接通故障: 114
+  #                 风堵故障: 115
+  #                 水路堵塞故障: 116
+  #                 水流传感器故障: 117
+  #                 负荷异常: 118
+  #                 热电偶异常: 119
+  #                 CH4异常: 120
+  #                 气泡水故障: 121
+  #                 冷凝水堵塞故障: 122
+  #             message: {kind: text}
+  #   bindings:
+  #     - sid: switch
+  #       entities: [switch.REPLACE_WITH_WATER_HEATER_POWER]
+  #     - sid: temperature
+  #       entities: [climate.REPLACE_WITH_WATER_HEATER]
+  #     - sid: status
+  #       entities: [sensor.REPLACE_WITH_WATER_HEATER_STATUS]
+  #     - sid: commonFaultDetection
+  #       entities: [binary_sensor.REPLACE_WITH_WATER_HEATER_FAULT, sensor.REPLACE_WITH_WATER_HEATER_FAULT_CODE, sensor.REPLACE_WITH_WATER_HEATER_FAULT_MESSAGE]
+
   # 品牌机型：电视（prodId A094，device_type 02E，manufacturer 272）
   # 只有电源一条服务、serviceType 为空；音量服务没有独立 sid，未收录。
   # 电源绑 switch 实体；若电视在 HA 里只有 media_player，先建模板开关再接。
