@@ -594,14 +594,14 @@ children:
   #     - sid: status
   #       entities: [sensor.REPLACE_WITH_COOKER_STATUS]
 
-  # 智控空气煎锅 9MYJ（device_type 063）
+  # 智控空气炸锅 9MYJ（device_type 063）
   # workTime 是设定时长（number），leftTime 是剩余时长（sensor，单位 s）；
   # recipes 的 workFlow 只写不上报，只绑菜单 id。
   # air_fryer_9myj:
   #   product:
   #     prod_id: 9MYJ
   #     device_type: "063"
-  #     friendly_name: 空气煎锅
+  #     friendly_name: 空气炸锅
   #     room: 厨房
   #     services:
   #       - st: action

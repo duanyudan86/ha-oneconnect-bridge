@@ -7,7 +7,7 @@ Profile          : https://smarthome-drcn.dbankcdn.com/device/guide/9MZK/9MZK.js
 
 特性
     time  int  R  单位 min（洗衣机 ``0..1440``、电饭煲 ``0..9999999``）
-                 空气煎锅的 ``leftTime`` 单位是 s 且可写，写入方向本适配器不实现
+                 空气炸锅的 ``leftTime`` 单位是 s 且可写，写入方向本适配器不实现
 
 契约示例（HA 侧为时长传感器时按秒换算成分钟）
     services:

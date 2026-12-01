@@ -1,4 +1,4 @@
-"""``recipes`` 服务：空气煎锅的菜单选择。
+"""``recipes`` 服务：空气炸锅的菜单选择。
 
 ``sid``          : ``recipes``
 ``serviceType``  : ``recipes``

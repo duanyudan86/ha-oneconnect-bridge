@@ -1,4 +1,4 @@
-"""``workTime`` 服务：空气煎锅的定时时长设置（可写）。
+"""``workTime`` 服务：空气炸锅的定时时长设置（可写）。
 
 ``sid``          : ``workTime``
 ``serviceType``  : ``time``
