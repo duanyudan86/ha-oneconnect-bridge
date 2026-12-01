@@ -111,3 +111,558 @@ children:
   #       entities: [cover.REPLACE_WITH_CURTAIN]
   #     - sid: opener
   #       entities: [cover.REPLACE_WITH_CURTAIN]
+
+  #!BEGIN
+  # 设备类型预置（默认全部注释）：取消注释、替换实体后点“重载子设备配置”生效。
+  # 全部预置尚未在真实投影中验证；契约按对应单品 Profile 逐项填写，
+  # values / states 的键必须与 HA 实体状态文本完全一致（on / off 记得加引号）。
+  # 只保留需要的服务即可：未选中、未绑定的服务不会上报也不会下发。
+  # 单品 Profile 地址：https://smarthome-drcn.dbankcdn.com/device/guide/<prod_id>/<prod_id>.json
+
+  # 智控洗衣机 9MZK（device_type 015）
+  # 洗程用 select 承载；剩余时间按分钟上报（时长传感器若以秒为单位请先换算）。
+  # washer_9mzk:
+  #   product:
+  #     prod_id: 9MZK
+  #     device_type: "015"
+  #     friendly_name: 洗衣机
+  #     room: 阳台
+  #     services:
+  #       - st: switch
+  #         sid: switch
+  #         contract:
+  #           on_type: bool
+  #       - st: action
+  #         sid: action
+  #         contract:
+  #           commands:
+  #             0: "off"
+  #             1: "on"
+  #       - st: mode
+  #         sid: mode
+  #         contract:
+  #           target: select
+  #           values:
+  #             智慧洗: 16
+  #             大件洗: 17
+  #             筒自洁: 10
+  #             漂脱: 11
+  #             内衣洗: 3
+  #             混合洗: 1
+  #       - st: time
+  #         sid: leftTime
+  #         contract:
+  #           fields: [time]
+  #           kinds:
+  #             time: {kind: number, integer: true}
+  #       - st: status
+  #         sid: status
+  #         contract:
+  #           states:
+  #             关闭: 10
+  #             待机: 1
+  #             完成: 2
+  #             洗洗: 3
+  #             漂洗: 4
+  #             脱水: 5
+  #             预约: 6
+  #             浸泡: 7
+  #             烘干: 8
+  #             暂停: 9
+  #   bindings:
+  #     - sid: switch
+  #       entities: [switch.REPLACE_WITH_WASHER_POWER]
+  #     - sid: action
+  #       entities: [switch.REPLACE_WITH_WASHER_START]
+  #     - sid: mode
+  #       entities: [select.REPLACE_WITH_WASHER_PROGRAM]
+  #     - sid: leftTime
+  #       entities: [sensor.REPLACE_WITH_WASHER_LEFT_TIME]
+  #     - sid: status
+  #       entities: [sensor.REPLACE_WITH_WASHER_STATUS]
+
+  # 智控微波炉 9MZR（device_type 023）
+  # action 绑 switch 只能表达“开始 / 取消”，暂停态无法表达；
+  # level 有多个 80% 档位（Profile 7/9 同为 80%），select 只能保留一个文本。
+  # microwave_9mzr:
+  #   product:
+  #     prod_id: 9MZR
+  #     device_type: "023"
+  #     friendly_name: 微波炉
+  #     room: 厨房
+  #     services:
+  #       - st: microWave
+  #         sid: microWave
+  #         contract:
+  #           fields: [action, mode, level, microWaveTime, upTemp]
+  #           kinds:
+  #             action: {kind: enum, "on": 1, "off": 2}
+  #             mode:
+  #               kind: enum
+  #               values:
+  #                 微波烹饪: 0
+  #                 蒸鱼: 3
+  #                 自动翻热: 9
+  #             level:
+  #               kind: enum
+  #               values:
+  #                 20%: 1
+  #                 50%: 4
+  #                 100%: 10
+  #             microWaveTime: {kind: number, integer: true}
+  #             upTemp: {kind: number}
+  #       - st: status
+  #         sid: status
+  #         contract:
+  #           states:
+  #             待机: 0
+  #             工作中: 1
+  #             暂停中: 2
+  #             预约中: 3
+  #             预约暂停: 4
+  #             完成: 5
+  #   bindings:
+  #     - sid: microWave
+  #       entities:
+  #         - switch.REPLACE_WITH_MICROWAVE_START
+  #         - select.REPLACE_WITH_MICROWAVE_MODE
+  #         - select.REPLACE_WITH_MICROWAVE_LEVEL
+  #         - number.REPLACE_WITH_MICROWAVE_TIME
+  #         - number.REPLACE_WITH_MICROWAVE_TEMP
+  #     - sid: status
+  #       entities: [sensor.REPLACE_WITH_MICROWAVE_STATUS]
+
+  # 智控电磁炉 9MZT（device_type 079）
+  # induction_9mzt:
+  #   product:
+  #     prod_id: 9MZT
+  #     device_type: "079"
+  #     friendly_name: 电磁炉
+  #     room: 厨房
+  #     services:
+  #       - st: switch
+  #         sid: switch
+  #         contract:
+  #           on_type: bool
+  #       - st: mode
+  #         sid: mode
+  #         contract:
+  #           target: select
+  #           values:
+  #             煎炒: 0
+  #             煮: 1
+  #             油炸: 2
+  #             云菜谱: 3
+  #       - st: status
+  #         sid: status
+  #         contract:
+  #           states:
+  #             待机: 0
+  #             工作中: 1
+  #             工作完成: 2
+  #   bindings:
+  #     - sid: switch
+  #       entities: [switch.REPLACE_WITH_INDUCTION_POWER]
+  #     - sid: mode
+  #       entities: [select.REPLACE_WITH_INDUCTION_MODE]
+  #     - sid: status
+  #       entities: [sensor.REPLACE_WITH_INDUCTION_STATUS]
+
+  # 智控壁挂炉 9MZU（device_type 174）
+  # 卫浴 / 采暖各自一套温度服务，分别绑到对应的 climate 实体；
+  # 没有对应 climate 实体时删除该服务即可。
+  # boiler_9mzu:
+  #   product:
+  #     prod_id: 9MZU
+  #     device_type: "174"
+  #     friendly_name: 壁挂炉
+  #     room: 设备间
+  #     services:
+  #       - st: switch
+  #         sid: switch
+  #         contract:
+  #           on_type: bool
+  #       - st: switch
+  #         sid: heatSwitch
+  #         contract:
+  #           on_type: bool
+  #       - st: temperature
+  #         sid: bathTemperature
+  #         contract:
+  #           field: current
+  #           target_field: target
+  #       - st: temperature
+  #         sid: heatTemperature
+  #         contract:
+  #           field: current
+  #           target_field: target
+  #       - st: status
+  #         sid: status
+  #         contract:
+  #           states:
+  #             关机: 0
+  #             卫浴工作中: 1
+  #             采暖工作中: 2
+  #             待机: 3
+  #             云智能: 4
+  #   bindings:
+  #     - sid: switch
+  #       entities: [switch.REPLACE_WITH_BOILER_POWER]
+  #     - sid: heatSwitch
+  #       entities: [switch.REPLACE_WITH_BOILER_HEATING]
+  #     - sid: bathTemperature
+  #       entities: [climate.REPLACE_WITH_BOILER_BATH]
+  #     - sid: heatTemperature
+  #       entities: [climate.REPLACE_WITH_BOILER_HEATING]
+  #     - sid: status
+  #       entities: [sensor.REPLACE_WITH_BOILER_STATUS]
+
+  # 智控烟机 9MZV（device_type 021）
+  # 档位绑 fan 实体时按百分比换算，max 是实体的最高档位；
+  # 也可以用 select，并提供 values: {不转: 0, 1档: 1, 2档: 2, 3档: 3}。
+  # range_hood_9mzv:
+  #   product:
+  #     prod_id: 9MZV
+  #     device_type: "021"
+  #     friendly_name: 烟机
+  #     room: 厨房
+  #     services:
+  #       - st: switch
+  #         sid: switch
+  #         contract:
+  #           on_type: bool
+  #       - st: switch
+  #         sid: lightSwitch
+  #         contract:
+  #           on_type: bool
+  #       - st: gear
+  #         sid: gear
+  #         contract:
+  #           max: 3
+  #       - st: mode
+  #         sid: mode
+  #         contract:
+  #           target: select
+  #           values:
+  #             手动: 0
+  #             自动巡航: 1
+  #             自动空气净化: 2
+  #             爆炒: 3
+  #       - st: status
+  #         sid: status
+  #         contract:
+  #           states:
+  #             关机: 0
+  #             开机: 1
+  #             运行中: 2
+  #             自清洁中: 3
+  #   bindings:
+  #     - sid: switch
+  #       entities: [switch.REPLACE_WITH_HOOD_POWER]
+  #     - sid: lightSwitch
+  #       entities: [switch.REPLACE_WITH_HOOD_LIGHT]
+  #     - sid: gear
+  #       entities: [fan.REPLACE_WITH_HOOD_FAN]
+  #     - sid: mode
+  #       entities: [select.REPLACE_WITH_HOOD_MODE]
+  #     - sid: status
+  #       entities: [sensor.REPLACE_WITH_HOOD_STATUS]
+
+  # 智控燃气灶 9MZW（device_type 090）
+  # 左右炉头各一个档位与状态服务；用气量绑数值传感器。
+  # gas_stove_9mzw:
+  #   product:
+  #     prod_id: 9MZW
+  #     device_type: "090"
+  #     friendly_name: 燃气灶
+  #     room: 厨房
+  #     services:
+  #       - st: currentGasConsumption
+  #         sid: currentGasConsumption
+  #         contract:
+  #           fields: [current]
+  #           kinds:
+  #             current: {kind: number}
+  #       - st: gear
+  #         sid: workBurnerGear
+  #         contract:
+  #           fields: [leftGear, rightGear]
+  #           kinds:
+  #             leftGear: {kind: enum, values: {"1": 1, "2": 2, "3": 3}}
+  #             rightGear: {kind: enum, values: {"1": 1, "2": 2, "3": 3}}
+  #       - st: status
+  #         sid: workBurnerStatus
+  #         contract:
+  #           fields: [leftStatus, rightStatus]
+  #           kinds:
+  #             leftStatus: {kind: enum, values: {关闭: 0, 工作中: 1, 故障: 2}}
+  #             rightStatus: {kind: enum, values: {关闭: 0, 工作中: 1, 故障: 2}}
+  #   bindings:
+  #     - sid: currentGasConsumption
+  #       entities: [sensor.REPLACE_WITH_GAS_CONSUMPTION]
+  #     - sid: workBurnerGear
+  #       entities: [sensor.REPLACE_WITH_BURNER_LEFT_GEAR, sensor.REPLACE_WITH_BURNER_RIGHT_GEAR]
+  #     - sid: workBurnerStatus
+  #       entities: [sensor.REPLACE_WITH_BURNER_LEFT_STATUS, sensor.REPLACE_WITH_BURNER_RIGHT_STATUS]
+
+  # 智控直饮机 9MZY（device_type 06F）
+  # 水温目标绑 climate 实体（没有 climate 就删除 temperature 服务）；
+  # 出水量档位绑 number，取水开关绑 switch。
+  # water_dispenser_9mzy:
+  #   product:
+  #     prod_id: 9MZY
+  #     device_type: "06F"
+  #     friendly_name: 直饮机
+  #     room: 厨房
+  #     services:
+  #       - st: waterPurifier
+  #         sid: waterPurifier
+  #         contract:
+  #           fields: ["on", outletWater]
+  #           kinds:
+  #             "on": {kind: bool}
+  #             outletWater: {kind: bool}
+  #       - st: mode
+  #         sid: mode
+  #         contract:
+  #           target: select
+  #           values:
+  #             常温: 0
+  #             黑枸杞: 1
+  #             柠檬水: 2
+  #             绿茶: 3
+  #             咖啡: 4
+  #             沸腾: 5
+  #       - st: mode
+  #         sid: waterMode
+  #         contract:
+  #           target: select
+  #           values:
+  #             小杯: 0
+  #             中杯: 1
+  #             大杯: 2
+  #             自定义水量: 3
+  #       - st: temperature
+  #         sid: temperature
+  #         contract:
+  #           field: ""
+  #           target_field: target
+  #       - st: outletWater
+  #         sid: outletWater
+  #         contract:
+  #           fields: [customCap, middleCap, largeCap]
+  #           kinds:
+  #             customCap: {kind: number}
+  #             middleCap: {kind: number}
+  #             largeCap: {kind: number}
+  #       - st: status
+  #         sid: status
+  #         contract:
+  #           states:
+  #             待机: 0
+  #             冲洗中: 1
+  #             制水中: 2
+  #             制水完成: 3
+  #             取水中: 4
+  #             取水完成: 5
+  #   bindings:
+  #     - sid: waterPurifier
+  #       entities: [switch.REPLACE_WITH_DISPENSER_POWER, switch.REPLACE_WITH_DISPENSER_DISPENSE]
+  #     - sid: mode
+  #       entities: [select.REPLACE_WITH_DISPENSER_DRINK]
+  #     - sid: waterMode
+  #       entities: [select.REPLACE_WITH_DISPENSER_CUP]
+  #     - sid: temperature
+  #       entities: [climate.REPLACE_WITH_DISPENSER_TEMPERATURE]
+  #     - sid: outletWater
+  #       entities: [number.REPLACE_WITH_DISPENSER_CUSTOM_CUP, number.REPLACE_WITH_DISPENSER_MIDDLE_CUP, number.REPLACE_WITH_DISPENSER_LARGE_CUP]
+  #     - sid: status
+  #       entities: [sensor.REPLACE_WITH_DISPENSER_STATUS]
+
+  # 智控压力传感器 9MTM（device_type 1F1）
+  # 只有一个“有无”枚举，用 binary_sensor 承载：on -> 2（有），off -> 1（无）。
+  # pressure_sensor_9mtm:
+  #   product:
+  #     prod_id: 9MTM
+  #     device_type: "1F1"
+  #     friendly_name: 压力传感器
+  #     room: 客厅
+  #     services:
+  #       - st: mode
+  #         sid: alarmBell
+  #         contract:
+  #           fields: [mode]
+  #           kinds:
+  #             mode: {kind: enum, values: {"on": 2, "off": 1}}
+  #   bindings:
+  #     - sid: alarmBell
+  #       entities: [binary_sensor.REPLACE_WITH_PRESSURE_PAD]
+
+  # 智控灭蚊器 9MTV（device_type 0B0）
+  # delay 的 delay 数组特性不绑定；只绑 action + num 时云端可能要求三项同发，
+  # 属于未验证范围。
+  # mosquito_9mtv:
+  #   product:
+  #     prod_id: 9MTV
+  #     device_type: "0B0"
+  #     friendly_name: 灭蚊器
+  #     room: 客厅
+  #     services:
+  #       - st: switch
+  #         sid: switch
+  #         contract:
+  #           on_type: bool
+  #       - st: timer
+  #         sid: delay
+  #         contract:
+  #           fields: [action, num]
+  #           kinds:
+  #             action: {kind: enum, values: {创建: 0, 编辑: 1, 删除: 2}}
+  #             num: {kind: number, integer: true}
+  #   bindings:
+  #     - sid: switch
+  #       entities: [switch.REPLACE_WITH_MOSQUITO_POWER]
+  #     - sid: delay
+  #       entities: [select.REPLACE_WITH_MOSQUITO_TIMER_ACTION, number.REPLACE_WITH_MOSQUITO_TIMER_VALUE]
+
+  # 智控电饭煲 9MTW（device_type 026）
+  # action 与 cooker.action 语义重复，只绑 action 到“开始/取消”开关；
+  # 故障自检的 status 按 1/0 上报，message 绑文本传感器。
+  # rice_cooker_9mtw:
+  #   product:
+  #     prod_id: 9MTW
+  #     device_type: "026"
+  #     friendly_name: 电饭煲
+  #     room: 厨房
+  #     services:
+  #       - st: switch
+  #         sid: switch
+  #         contract:
+  #           on_type: bool
+  #       - st: action
+  #         sid: action
+  #         contract:
+  #           commands:
+  #             0: "off"
+  #             1: "on"
+  #       - st: cooker
+  #         sid: cooker
+  #         contract:
+  #           fields: [mode]
+  #           kinds:
+  #             mode:
+  #               kind: enum
+  #               values:
+  #                 快煮饭: 1
+  #                 杂粮饭: 3
+  #                 五谷粥: 5
+  #                 蒸煮: 8
+  #       - st: time
+  #         sid: leftTime
+  #         contract:
+  #           fields: [time]
+  #           kinds:
+  #             time: {kind: number, integer: true}
+  #       - st: fault
+  #         sid: commonFaultDetection
+  #         contract:
+  #           fields: [status, message]
+  #           kinds:
+  #             status: {kind: bool, integer: true}
+  #             message: {kind: text}
+  #       - st: status
+  #         sid: status
+  #         contract:
+  #           states:
+  #             待机: 0
+  #             工作中: 1
+  #             暂停中: 2
+  #             预约中: 3
+  #             预约暂停: 4
+  #             完成: 5
+  #   bindings:
+  #     - sid: switch
+  #       entities: [switch.REPLACE_WITH_COOKER_POWER]
+  #     - sid: action
+  #       entities: [switch.REPLACE_WITH_COOKER_START]
+  #     - sid: cooker
+  #       entities: [select.REPLACE_WITH_COOKER_MODE]
+  #     - sid: leftTime
+  #       entities: [sensor.REPLACE_WITH_COOKER_LEFT_TIME]
+  #     - sid: commonFaultDetection
+  #       entities: [binary_sensor.REPLACE_WITH_COOKER_FAULT, sensor.REPLACE_WITH_COOKER_FAULT_MESSAGE]
+  #     - sid: status
+  #       entities: [sensor.REPLACE_WITH_COOKER_STATUS]
+
+  # 智控空气煎锅 9MYJ（device_type 063）
+  # workTime 是设定时长（number），leftTime 是剩余时长（sensor，单位 s）；
+  # recipes 的 workFlow 只写不上报，只绑菜单 id。
+  # air_fryer_9myj:
+  #   product:
+  #     prod_id: 9MYJ
+  #     device_type: "063"
+  #     friendly_name: 空气煎锅
+  #     room: 厨房
+  #     services:
+  #       - st: action
+  #         sid: action
+  #         contract:
+  #           commands:
+  #             0: "off"
+  #             1: "on"
+  #       - st: recipes
+  #         sid: recipes
+  #         contract:
+  #           fields: [id]
+  #           kinds:
+  #             id:
+  #               kind: enum
+  #               values:
+  #                 DIY: 0
+  #                 浓情烤翅: 1
+  #                 薯条: 3
+  #                 蛋挞: 4
+  #       - st: time
+  #         sid: workTime
+  #         contract:
+  #           fields: [time]
+  #           kinds:
+  #             time: {kind: number, integer: true}
+  #       - st: time
+  #         sid: leftTime
+  #         contract:
+  #           fields: [time]
+  #           kinds:
+  #             time: {kind: number, integer: true}
+  #       - st: temperature
+  #         sid: temperature
+  #         contract:
+  #           field: current
+  #           target_field: target
+  #       - st: status
+  #         sid: status
+  #         contract:
+  #           states:
+  #             待机: 0
+  #             工作中: 1
+  #             暂停中: 2
+  #             预约中: 3
+  #             预约暂停: 4
+  #             完成: 5
+  #             预热中: 6
+  #             异常: 7
+  #   bindings:
+  #     - sid: action
+  #       entities: [switch.REPLACE_WITH_AIR_FRYER_START]
+  #     - sid: recipes
+  #       entities: [select.REPLACE_WITH_AIR_FRYER_RECIPE]
+  #     - sid: workTime
+  #       entities: [number.REPLACE_WITH_AIR_FRYER_COOK_TIME]
+  #     - sid: leftTime
+  #       entities: [sensor.REPLACE_WITH_AIR_FRYER_LEFT_TIME]
+  #     - sid: temperature
+  #       entities: [climate.REPLACE_WITH_AIR_FRYER_TEMPERATURE]
+  #     - sid: status
+  #       entities: [sensor.REPLACE_WITH_AIR_FRYER_STATUS]
+  #!END
+
