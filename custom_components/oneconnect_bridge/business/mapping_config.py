@@ -170,9 +170,10 @@ def _parse_services(value: Any, child_key: str) -> tuple[ServiceRef, ...]:
             )
         service_type = raw_service.get("st")
         service_id = raw_service.get("sid")
-        if not all(
-            isinstance(item, str) and item for item in (service_type, service_id)
+        if not (
+            isinstance(service_type, str) and isinstance(service_id, str) and service_id
         ):
+            # st 允许为空：部分品牌机型的 Profile 把 serviceType 留空，云端接受按空值注册
             raise MappingConfigError(f"child {child_key} contains an incomplete service")
         if service_id in service_ids:
             raise MappingConfigError(f"child {child_key} selects service {service_id} twice")
