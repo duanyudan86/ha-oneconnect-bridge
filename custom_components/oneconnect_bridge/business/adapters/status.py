@@ -6,7 +6,7 @@
 ``select`` 域额外支持反向写回（见 ``apply_command``）。
 
 默认契约来源
-    prodId   : ``2N8I`` —— 晓衣机（cover 两态映射为限位）
+    prodId   : ``2N8I`` —— 晾衣机（cover 两态映射为限位）
     Profile  : https://smarthome-drcn.dbankcdn.com/device/guide/2N8I/2N8I.json
     常见性   : 947 个 Profile 使用 serviceId=status；特征名 ``status`` 占 97.6%，
                其余为 value / mode / workStatus / connect 等别名；92.5% 只读
