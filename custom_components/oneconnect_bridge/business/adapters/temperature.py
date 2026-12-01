@@ -1,4 +1,10 @@
-"""Huawei ``temperature`` measurement service adapter."""
+"""Huawei ``temperature`` measurement service adapter.
+
+``sid`` is ``temperature`` for most Profiles; ``bathTemperature`` and
+``heatTemperature`` are the per-circuit temperature services a wall-hung boiler
+exposes, with the same ``current`` / ``target`` characteristics, so they are
+declared as aliases here instead of duplicated adapters.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +15,7 @@ from ..models import ServiceRef
 
 class TemperatureServiceAdapter:
     service_id = "temperature"
+    aliases = ("bathTemperature", "heatTemperature")
 
     def validate_service(self, service: ServiceRef) -> None:
         if service.service_type != "temperature":

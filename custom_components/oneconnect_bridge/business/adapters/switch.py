@@ -7,7 +7,13 @@ from ..models import ServiceRef
 
 class SwitchServiceAdapter:
     service_id = "switch"
-    aliases = ("switch1", "switch2", "switch3")
+    aliases = (
+        "switch1",
+        "switch2",
+        "switch3",
+        "heatSwitch",
+        "lightSwitch",
+    )
     _domains = {"climate", "light", "switch", "fan"}
 
     def validate_service(self, service: ServiceRef) -> None:
