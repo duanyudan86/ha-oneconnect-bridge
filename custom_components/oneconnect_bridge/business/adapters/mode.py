@@ -46,6 +46,8 @@ import logging
 
 from ..models import ServiceRef
 
+from .service_type import require
+
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -60,8 +62,7 @@ class ModeServiceAdapter:
     aliases = ("waterMode",)
 
     def validate_service(self, service: ServiceRef) -> None:
-        if service.service_type != "mode":
-            raise ValueError("mode requires st: mode")
+        require(service, "mode")
         unknown = set(dict(service.contract)) - {"values", "target"}
         if unknown:
             raise ValueError(
@@ -182,7 +183,6 @@ def _mode_values(service: ServiceRef) -> dict[str, int]:
 
 def _wire_int(value: object) -> int | None:
     """Accept only wire-plausible numbers (int or integral float); reject bool/str."""
-
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, int):
