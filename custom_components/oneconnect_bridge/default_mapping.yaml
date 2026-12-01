@@ -162,7 +162,7 @@ children:
   #             关闭: 10
   #             待机: 1
   #             完成: 2
-  #             洗洗: 3
+  #             洗涤: 3
   #             漂洗: 4
   #             脱水: 5
   #             预约: 6
@@ -665,4 +665,3 @@ children:
   #     - sid: status
   #       entities: [sensor.REPLACE_WITH_AIR_FRYER_STATUS]
   #!END
-
