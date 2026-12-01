@@ -4,7 +4,7 @@
 
 如需使用自定义物模型，请自行查阅相关资料，并在配置文件中显式配置对应子设备的注册信息。由此产生的不可控因素及法律责任由您自行承担。
 
-默认配置启用 9MU7 智控灯泡，需将 HA 实体占位符替换为实际实体；9MXO、9MY5 以及新增的 11 类设备预置都在 `default_mapping.yaml` 末尾以注释形式提供，取消注释并替换实体即可。
+默认配置启用 9MU7 智控灯泡，需将 HA 实体占位符替换为实际实体；9MY5 智控窗帘示例与 13 个设备预置都在 `default_mapping.yaml` 末尾以注释形式提供，取消注释并替换实体即可。
 “已适配”为“是”表示设备的核心控制或监测服务已由当前适配器覆盖，不代表 Profile 中所有附加服务均已适配。9MTJ、9MTL 和 9MTX 的 `switch.on` 为布尔值，需设置 `on_type: bool`；9MTJ/9MTL 的亮度契约需设为 `min: 1`、`max: 100`、`step: 1`；9MTX 的电参量由 `electric` 适配器按字段绑定。
 
 新增的 11 类预置均有适配器覆盖核心服务，但**尚未在真实投影中验证**：注册、状态上报与下发链路是否与 App 一致，仍需按 [服务适配器贡献说明](service-adapter-contributing.md) 的验收步骤实测后再确认。适配状态只表示代码已按单品 Profile 实现转换，不代表云端接受。
@@ -25,7 +25,7 @@
 | `9MTL` | `10E` | 是 | [智控床头灯](https://smarthome-drcn.dbankcdn.com/device/guide/9MTL/h5_001/index.html) | [9MTL Profile](https://smarthome-drcn.dbankcdn.com/device/guide/9MTL/9MTL.json) |
 | `9MTM` | `1F1` | 是 | [智控压力传感器](https://smarthome-drcn.dbankcdn.com/device/guide/9MTM/h5_001/index.html) | [9MTM Profile](https://smarthome-drcn.dbankcdn.com/device/guide/9MTM/9MTM.json) |
 | `9MTV` | `0B0` | 是 | [智控灭蚊器](https://smarthome-drcn.dbankcdn.com/device/guide/9MTV/h5_001/index.html) | [9MTV Profile](https://smarthome-drcn.dbankcdn.com/device/guide/9MTV/9MTV.json) |
-| `9MTW` | `026` | 是 | [智控电饭煲](https://smarthome-drcn.dbankcdn.com/device/guide/9MTW/h5_001/index.html) | [9MTW Profile](https://smarthome-drcn.dbankcdn.com/device/guide/9MTW/9MTW.json) |
+| `9MTW` | `026` | 是 | [智控电饭煱](https://smarthome-drcn.dbankcdn.com/device/guide/9MTW/h5_001/index.html) | [9MTW Profile](https://smarthome-drcn.dbankcdn.com/device/guide/9MTW/9MTW.json) |
 | `9MTX` | `211` | 是 | [智控断路器](https://smarthome-drcn.dbankcdn.com/device/guide/9MTX/h5_001/index.html) | [9MTX Profile](https://smarthome-drcn.dbankcdn.com/device/guide/9MTX/9MTX.json) |
 | `9MYJ` | `063` | 是 | [智控炸锅](https://smarthome-drcn.dbankcdn.com/device/guide/9MYJ/h5_001/index.html) | [9MYJ Profile](https://smarthome-drcn.dbankcdn.com/device/guide/9MYJ/9MYJ.json) |
 
@@ -44,7 +44,20 @@
 | 直饮机 | `9MZY` | `waterPurifier`、`mode`、`waterMode`、`temperature`、`outletWater`、`status` | 水温目标绑气候实体（`field: ""` 关闭当前温度）；水量档位与取水开关分别绑 number / switch |
 | 压力传感器 | `9MTM` | `alarmBell` | 只有一个枚举，用 `binary_sensor` 承载：`"on": 2`、`"off": 1` |
 | 灭蚊器 | `9MTV` | `switch`、`delay` | `delay` 数组特性不在映射范围内，云端可能要求 `action` + `num` + `delay` 同发 |
-| 电饭煲 | `9MTW` | `switch`、`action`、`cooker`、`leftTime`、`commonFaultDetection`、`status` | `cooker` 只绑模式；故障自检按 `1/0` 上报布尔并附文本描述 |
+| 电饭煱 | `9MTW` | `switch`、`action`、`cooker`、`leftTime`、`commonFaultDetection`、`status` | `cooker` 只绑模式；故障自检按 `1/0` 上报布尔并附文本描述 |
 | 空气炸锅 | `9MYJ` | `action`、`recipes`、`workTime`、`leftTime`、`temperature`、`status` | `workTime` 为设定时长（可写），`leftTime` 为剩余时长（只读，单位秒）；`recipes` 的 `workFlow` 只写，不绑定 |
+| 空调 | `9MXO` | `switch`、`mode`、`temperature`、`fan` | 四条服务共绑一个 `climate` 实体；`on_mode` 指定开机切入的 hvac 模式，`fan` 的 `gear_values` 按实体档位填写 |
 
 多特性服务的通用契约写在 `field_group` 模块：`fields` 决定上报哪些特性、顺序与 `bindings` 实体一致，`kinds` 为每个特性声明 `enum` / `bool` / `number` / `text` 之一。`kinds` 里的 `on`、`off` 以及字段名 `on` 在 YAML 中必须加引号，否则会被解析成布尔值。
+
+## 自定义物模型预置
+
+部分品牌机型的 Profile 不是华为专属物模型，可以在配置中显式填写注册信息，把它当作自定义物模型接入：`sub_prod_id`、`manufacturer`、`model`、`protocol_type`、`setup_type` 全部写在 `product` 下，此时不再套用 `00` / `002` / `6` / `0` 与 `HA-<prod_id>` 的默认值。
+
+| 预置 | `prod_id` | `device_type` | 覆盖的服务 | 关键契约与已知边界 |
+| --- | --- | --- | --- | --- |
+| 整机空调 | `100g` | `012` | `1`（单服务） | 一条服务同时承载电源、模式、室温、设定温度、风速、摆风，全部绑一个 `climate` 实体；`temperature_scale: 10` 对应 0.1℃；`windSpeed` / `windDirection` 无枚举名称，`speed_values` / `swing_values` 是占位顺序，需实测后调整；`protocol_type: 1` 的取值尚未在真实投影中验证 |
+
+单服务整机空调由 `climate_panel` 适配器处理，它在 `validate_service` 阶段只做契约自检，不要求 `service_type` 必须是某个固定值，因此 `st` 与 `sid` 都写 Profile 里的 `1` 即可。若目标机型 Profile 的服务 `serviceType` 为空，仍应显式填写 Profile 中的值，不要留空。
+
+此类预置同样**尚未在真实投影中验证**：`protocol_type` 与 Profile 中 `protocolType` 文本的对应关系、`known_fields_only` 是否需要开启、无名称枚举的实际取值顺序，都要在配网与状态上报中确认后再定型。
