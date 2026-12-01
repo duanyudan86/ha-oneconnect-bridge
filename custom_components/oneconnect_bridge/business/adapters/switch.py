@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from ..models import ServiceRef
 
+from .service_type import require
+
 
 class SwitchServiceAdapter:
     service_id = "switch"
@@ -17,8 +19,7 @@ class SwitchServiceAdapter:
     _domains = {"climate", "light", "switch", "fan"}
 
     def validate_service(self, service: ServiceRef) -> None:
-        if service.service_type not in {"switch", "binarySwitch"}:
-            raise ValueError("switch requires st: switch or binarySwitch")
+        require(service, "switch", "binarySwitch")
         unknown = set(dict(service.contract)) - {"on_type", "on_mode"}
         if unknown:
             raise ValueError(

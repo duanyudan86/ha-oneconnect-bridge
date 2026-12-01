@@ -12,14 +12,15 @@ import math
 
 from ..models import ServiceRef
 
+from .service_type import require
+
 
 class TemperatureServiceAdapter:
     service_id = "temperature"
     aliases = ("bathTemperature", "heatTemperature")
 
     def validate_service(self, service: ServiceRef) -> None:
-        if service.service_type != "temperature":
-            raise ValueError("temperature requires st: temperature")
+        require(service, "temperature")
         unknown = set(dict(service.contract)) - {"field", "target_field", "scale"}
         if unknown:
             raise ValueError(
