@@ -81,7 +81,7 @@ config/custom_components/oneconnect_bridge/
 
 如需使用自定义物模型，请自行查阅相关资料，并在配置文件中显式配置对应子设备的注册信息。由此产生的不可控因素及法律责任由您自行承担。
 
-仓库提供的预置子设备模型及其 H5 页面、Profile 见[预置子设备模型](docs/preconfigured-child-products.md)。`default_mapping.yaml` 末尾还提供了空调（`9MXO` 多服务与 `100g` 单服务整机两种写法）、洗衣机、微波炉、电磁炉、壁挂炉、烟机、燃气灶、直饮机、压力传感器、灭蚊器、电饭煲和空气炸锅的映射预置，默认全部注释，取消注释并替换实体即可；这些预置的适配器已按单品 Profile 实现，但尚未在真实投影中验证。`100g` 属于自定义物模型，需要在 `product` 中显式填写 `sub_prod_id`、`manufacturer`、`model`、`protocol_type`、`setup_type`。
+仓库提供的预置子设备模型及其 H5 页面、Profile 见[预置子设备模型](docs/preconfigured-child-products.md)。`default_mapping.yaml` 末尾还提供了空调（`9MXO` 多服务与 `100g` 单服务整机两种写法）、洗衣机（`9MZK` / `A0CQ`）、微波炉、电磁炉、壁挂炉、烟机、燃气灶、直饮机、压力传感器、灭蚊器、电饭煲、空气炸锅、干衣机、燃气热水器、电视和扫地机器人的映射预置，默认全部注释，取消注释并替换实体即可；这些预置的适配器已按单品 Profile 实现，但尚未在真实投影中验证。带 `sub_prod_id` / `manufacturer` / `model` / `protocol_type` / `setup_type` 的条目属于自定义物模型，需要按 Profile 显式填写；Profile 的 `serviceType` 为空时，配置里的 `st` 也写空字符串。
 
 每个服务由对应的服务适配器负责特征值、范围、HA 状态读取及 HA 命令调用。适配器开放的 `contract` 字段用于填写单品的 Profile 差异。
 

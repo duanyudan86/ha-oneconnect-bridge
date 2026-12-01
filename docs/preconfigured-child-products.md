@@ -4,7 +4,7 @@
 
 如需使用自定义物模型，请自行查阅相关资料，并在配置文件中显式配置对应子设备的注册信息。由此产生的不可控因素及法律责任由您自行承担。
 
-默认配置启用 9MU7 智控灯泡，需将 HA 实体占位符替换为实际实体；9MY5 智控窗帘示例与 13 个设备预置都在 `default_mapping.yaml` 末尾以注释形式提供，取消注释并替换实体即可。
+默认配置启用 9MU7 智控灯泡，需将 HA 实体占位符替换为实际实体；9MY5 智控窗帘示例与 18 个设备预置都在 `default_mapping.yaml` 末尾以注释形式提供，取消注释并替换实体即可。
 “已适配”为“是”表示设备的核心控制或监测服务已由当前适配器覆盖，不代表 Profile 中所有附加服务均已适配。9MTJ、9MTL 和 9MTX 的 `switch.on` 为布尔值，需设置 `on_type: bool`；9MTJ/9MTL 的亮度契约需设为 `min: 1`、`max: 100`、`step: 1`；9MTX 的电参量由 `electric` 适配器按字段绑定。
 
 新增的 11 类预置均有适配器覆盖核心服务，但**尚未在真实投影中验证**：注册、状态上报与下发链路是否与 App 一致，仍需按 [服务适配器贡献说明](service-adapter-contributing.md) 的验收步骤实测后再确认。适配状态只表示代码已按单品 Profile 实现转换，不代表云端接受。
@@ -57,7 +57,14 @@
 | 预置 | `prod_id` | `device_type` | 覆盖的服务 | 关键契约与已知边界 |
 | --- | --- | --- | --- | --- |
 | 整机空调 | `100g` | `012` | `1`（单服务） | 一条服务同时承载电源、模式、室温、设定温度、风速、摆风，全部绑一个 `climate` 实体；`temperature_scale: 10` 对应 0.1℃；`windSpeed` / `windDirection` 无枚举名称，`speed_values` / `swing_values` 是占位顺序，需实测后调整；`protocol_type: 1` 的取值尚未在真实投影中验证 |
+| 滚筒洗衣机 | `A0CQ` | `015` | `switch`、`action`、`mode`、`leftTime`、`status` | 服务 `serviceType` 为空，`st` 也写空字符串；洗程枚举 40 多项且有重值（单脱水 `100` 出现两次），预置只列常用项 |
+| 干衣机 | `A3CG` | `0D7` | `switch`、`mode`、`action`、`leftTime`、`status` | `serviceType` 与 `sid` 同名，按 Profile 原值填写；预约、防皱结束只体现在状态枚举里 |
+| 燃气热水器 | `A3D4` | `124` | `switch`、`temperature`、`status`、`commonFaultDetection` | 温度服务同时声明 `max` / `min` / `target` / `current`，只绑当前与设定；故障自检一条服务里 `status` 是布尔、`code` 是枚举 |
+| 电视 | `A094` | `02E` | `switch` | 只有电源一条服务且 `serviceType` 为空；音量服务没有独立 `sid`，未收录。电源需绑 `switch` 实体，只有 `media_player` 时先建模板开关 |
+| 扫地机器人 | `A36L` | `031` | `action`、`status` | 动作枚举里的“继续 / 设备查找”无法用真空实体表达，只映射回充 / 清扫 / 暂停 |
 
 单服务整机空调由 `climate_panel` 适配器处理，它在 `validate_service` 阶段只做契约自检，不要求 `service_type` 必须是某个固定值，因此 `st` 与 `sid` 都写 Profile 里的 `1` 即可。若目标机型 Profile 的服务 `serviceType` 为空，仍应显式填写 Profile 中的值，不要留空。
+
+**空 `serviceType` 的注册**：部分品牌机型的 Profile 把 `serviceType` 留空，配置里把 `st` 写成 `""` 即可。映射解析不再要求 `st` 非空，适配器统一按“精确匹配或为空”校验——写错的非空 `st` 仍会报错，只有显式留空才放行。`switch`、`mode`、`status`、`temperature`、`action` 与所有按 `field_group` 实现的多特性服务都已支持；其余专用适配器在下一次改动中补齐同一规则。
 
 此类预置同样**尚未在真实投影中验证**：`protocol_type` 与 Profile 中 `protocolType` 文本的对应关系、`known_fields_only` 是否需要开启、无名称枚举的实际取值顺序，都要在配网与状态上报中确认后再定型。
