@@ -15,6 +15,10 @@ class SwitchServiceAdapter:
         "switch3",
         "heatSwitch",
         "lightSwitch",
+        "zeroColdSwitch",
+        "boostMode",
+        "inchingSwitch",
+        "scheduledZeroColdSwitch",
     )
     _domains = {"climate", "light", "switch", "fan"}
 

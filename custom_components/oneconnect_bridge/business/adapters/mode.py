@@ -38,6 +38,8 @@ Alias
     ``waterMode`` is how water dispensers spell a ``mode`` enum over a
     ``select`` entity; it is declared here as an alias instead of a duplicate
     adapter, per ``docs/service-adapter-contributing.md``.
+    ``bathMode`` / ``zeroColdMode`` are the same shape on water heaters: a
+    bathing-mode enum and a zero-cold-water mode enum, both over ``select``.
 """
 
 from __future__ import annotations
@@ -59,7 +61,7 @@ _TARGETS = {"climate": "climate", "select": "select"}
 
 class ModeServiceAdapter:
     service_id = "mode"
-    aliases = ("waterMode",)
+    aliases = ("waterMode", "bathMode", "zeroColdMode")
 
     def validate_service(self, service: ServiceRef) -> None:
         require(service, "mode")
