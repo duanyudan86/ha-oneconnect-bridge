@@ -42,6 +42,8 @@ from dataclasses import dataclass
 
 from ..models import ServiceRef
 
+from .service_type import require
+
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -93,10 +95,7 @@ class FieldGroupAdapter:
         self.aliases: tuple[str, ...] = ()
 
     def validate_service(self, service: ServiceRef) -> None:
-        if service.service_type not in self.service_types:
-            raise ValueError(
-                f"{self.service_id} requires st: " + " or ".join(self.service_types)
-            )
+        require(service, *self.service_types)
         unknown = set(dict(service.contract)) - {"fields", "kinds"}
         if unknown:
             raise ValueError(
