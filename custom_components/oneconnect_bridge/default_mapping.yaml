@@ -714,4 +714,255 @@ children:
   #   bindings:
   #     - sid: "1"
   #       entities: [climate.REPLACE_WITH_AIR_CONDITIONER]
+
+  # 品牌机型：滚筒洗衣机（prodId A0CQ，device_type 015，manufacturer 147）
+  # 这类 Profile 的服务 serviceType 一律为空，注册时 st 也留空；
+  # 电源 / 启动 / 洗程 / 剩余时间 / 状态各一条服务，sid 沿用 Profile 原值。
+  # 洗程枚举有 40 多项且存在重值（单脱水 100 出现两次），select 只列常用项。
+  # washer_a0cq:
+  #   product:
+  #     prod_id: A0CQ
+  #     sub_prod_id: "00"
+  #     device_type: "015"
+  #     manufacturer: "147"
+  #     model: colmo
+  #     friendly_name: 洗衣机
+  #     room: 阳台
+  #     protocol_type: 1
+  #     setup_type: 0
+  #     known_fields_only: true
+  #     services:
+  #       - st: ""
+  #         sid: switch
+  #       - st: ""
+  #         sid: action
+  #         contract:
+  #           commands:
+  #             0: "off"
+  #             1: "on"
+  #       - st: ""
+  #         sid: mode
+  #         contract:
+  #           target: select
+  #           values:
+  #             混合: 7
+  #             快洗: 1
+  #             羊毛: 2
+  #             羽绒: 4
+  #             棉麻: 6
+  #             筒清洁: 10
+  #             漂脱: 11
+  #             标准: 130
+  #       - st: ""
+  #         sid: leftTime
+  #         contract:
+  #           fields: [time]
+  #           kinds:
+  #             time: {kind: number, integer: true}
+  #       - st: ""
+  #         sid: status
+  #         contract:
+  #           states:
+  #             待机: 1
+  #             完成: 2
+  #             洗涤: 3
+  #             漂洗: 4
+  #             脱水: 5
+  #             预约: 6
+  #             浸泡: 7
+  #             烘干: 8
+  #             暂停: 9
+  #             运行中: 100
+  #             故障: 101
+  #   bindings:
+  #     - sid: switch
+  #       entities: [switch.REPLACE_WITH_WASHER_POWER]
+  #     - sid: action
+  #       entities: [switch.REPLACE_WITH_WASHER_START]
+  #     - sid: mode
+  #       entities: [select.REPLACE_WITH_WASHER_PROGRAM]
+  #     - sid: leftTime
+  #       entities: [sensor.REPLACE_WITH_WASHER_LEFT_TIME]
+  #     - sid: status
+  #       entities: [sensor.REPLACE_WITH_WASHER_STATUS]
+
+  # 品牌机型：干衣机（prodId A3CG，device_type 0D7，manufacturer 147）
+  # 服务 serviceType 与 sid 同名，按 Profile 原值填写；
+  # 预约与防皱结束只在状态枚举里体现，不单独绑定。
+  # dryer_a3cg:
+  #   product:
+  #     prod_id: A3CG
+  #     sub_prod_id: "00"
+  #     device_type: "0D7"
+  #     manufacturer: "147"
+  #     model: TH100-H09WZ
+  #     friendly_name: 干衣机
+  #     room: 阳台
+  #     protocol_type: 1
+  #     setup_type: 0
+  #     known_fields_only: true
+  #     services:
+  #       - st: switch
+  #         sid: switch
+  #       - st: mode
+  #         sid: mode
+  #         contract:
+  #           target: select
+  #           values:
+  #             混合: 1
+  #             棉麻: 2
+  #             智能: 100
+  #       - st: action
+  #         sid: action
+  #         contract:
+  #           commands:
+  #             1: "on"
+  #             2: "off"
+  #       - st: time
+  #         sid: leftTime
+  #         contract:
+  #           fields: [time]
+  #           kinds:
+  #             time: {kind: number, integer: true}
+  #       - st: status
+  #         sid: status
+  #         contract:
+  #           states:
+  #             预约运行中: 1
+  #             预约中: 2
+  #             异常状态: 3
+  #             待机中: 4
+  #             运行中: 5
+  #             运行结束: 6
+  #             暂停中: 7
+  #             预约暂停: 8
+  #             防皱结束: 100
+  #             关机状态: 110
+  #   bindings:
+  #     - sid: switch
+  #       entities: [switch.REPLACE_WITH_DRYER_POWER]
+  #     - sid: mode
+  #       entities: [select.REPLACE_WITH_DRYER_MODE]
+  #     - sid: action
+  #       entities: [switch.REPLACE_WITH_DRYER_START]
+  #     - sid: leftTime
+  #       entities: [sensor.REPLACE_WITH_DRYER_LEFT_TIME]
+  #     - sid: status
+  #       entities: [sensor.REPLACE_WITH_DRYER_STATUS]
+
+  # 品牌机型：燃气热水器（prodId A3D4，device_type 124，manufacturer 147）
+  # 温度服务同时声明 max / min / target / current，只绑当前与设定两个特性；
+  # 故障自检一条服务里 status 是布尔、code 是枚举，按枚举上报文本。
+  # boiler_a3d4:
+  #   product:
+  #     prod_id: A3D4
+  #     sub_prod_id: "00"
+  #     device_type: "124"
+  #     manufacturer: "147"
+  #     model: JSQ30-MK6
+  #     friendly_name: 燃气热水器
+  #     room: 厨房
+  #     protocol_type: 1
+  #     setup_type: 0
+  #     known_fields_only: true
+  #     services:
+  #       - st: switch
+  #         sid: switch
+  #       - st: temperature
+  #         sid: temperature
+  #         contract:
+  #           field: current
+  #           target_field: target
+  #       - st: status
+  #         sid: status
+  #         contract:
+  #           states:
+  #             待机中: 0
+  #             加热中: 1
+  #             关机: 4
+  #             故障: 101
+  #       - st: fault
+  #         sid: commonFaultDetection
+  #         contract:
+  #           fields: [status, code]
+  #           kinds:
+  #             status: {kind: bool, integer: true}
+  #             code:
+  #               kind: enum
+  #               values:
+  #                 正常: 0
+  #                 点火失败: 101
+  #                 意外熄火: 102
+  #                 传感器故障: 103
+  #   bindings:
+  #     - sid: switch
+  #       entities: [switch.REPLACE_WITH_BOILER_POWER]
+  #     - sid: temperature
+  #       entities: [climate.REPLACE_WITH_BOILER_TEMPERATURE]
+  #     - sid: status
+  #       entities: [sensor.REPLACE_WITH_BOILER_STATUS]
+  #     - sid: commonFaultDetection
+  #       entities: [binary_sensor.REPLACE_WITH_BOILER_FAULT, sensor.REPLACE_WITH_BOILER_FAULT_CODE]
+
+  # 品牌机型：电视（prodId A094，device_type 02E，manufacturer 272）
+  # 只有电源一条服务、serviceType 为空；音量服务没有独立 sid，未收录。
+  # 电源绑 switch 实体；若电视在 HA 里只有 media_player，先建模板开关再接。
+  # tv_a094:
+  #   product:
+  #     prod_id: A094
+  #     sub_prod_id: "00"
+  #     device_type: "02E"
+  #     manufacturer: "272"
+  #     model: Q80
+  #     friendly_name: 电视
+  #     room: 客厅
+  #     protocol_type: 1
+  #     setup_type: 0
+  #     known_fields_only: true
+  #     services:
+  #       - st: ""
+  #         sid: switch
+  #   bindings:
+  #     - sid: switch
+  #       entities: [switch.REPLACE_WITH_TV_POWER]
+
+  # 品牌机型：扫地机器人（prodId A36L，device_type 031，manufacturer hh7）
+  # 动作与状态各一条服务；动作枚举里的“继续 / 设备查找”无法用真空实体表达。
+  # robot_a36l:
+  #   product:
+  #     prod_id: A36L
+  #     sub_prod_id: "00"
+  #     device_type: "031"
+  #     manufacturer: "hh7"
+  #     model: X2
+  #     friendly_name: 扫地机器人
+  #     room: 客厅
+  #     protocol_type: 1
+  #     setup_type: 0
+  #     known_fields_only: true
+  #     services:
+  #       - st: action
+  #         sid: action
+  #         contract:
+  #           commands:
+  #             0: return_home
+  #             1: start
+  #             2: pause
+  #       - st: status
+  #         sid: status
+  #         contract:
+  #           states:
+  #             已离线: 0
+  #             待机: 1
+  #             清洁中: 2
+  #             暂停: 3
+  #             清洗抹布中: 4
+  #             建图中: 5
+  #             返回充电: 6
+  #             充电中: 7
+  #   bindings:
+  #     - sid: action
+  #       entities: [vacuum.REPLACE_WITH_ROBOT]
+  #     - sid: status
+  #       entities: [sensor.REPLACE_WITH_ROBOT_STATUS]
   #!END
