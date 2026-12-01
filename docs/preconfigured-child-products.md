@@ -25,7 +25,7 @@
 | `9MTL` | `10E` | 是 | [智控床头灯](https://smarthome-drcn.dbankcdn.com/device/guide/9MTL/h5_001/index.html) | [9MTL Profile](https://smarthome-drcn.dbankcdn.com/device/guide/9MTL/9MTL.json) |
 | `9MTM` | `1F1` | 是 | [智控压力传感器](https://smarthome-drcn.dbankcdn.com/device/guide/9MTM/h5_001/index.html) | [9MTM Profile](https://smarthome-drcn.dbankcdn.com/device/guide/9MTM/9MTM.json) |
 | `9MTV` | `0B0` | 是 | [智控灭蚊器](https://smarthome-drcn.dbankcdn.com/device/guide/9MTV/h5_001/index.html) | [9MTV Profile](https://smarthome-drcn.dbankcdn.com/device/guide/9MTV/9MTV.json) |
-| `9MTW` | `026` | 是 | [智控电饭煱](https://smarthome-drcn.dbankcdn.com/device/guide/9MTW/h5_001/index.html) | [9MTW Profile](https://smarthome-drcn.dbankcdn.com/device/guide/9MTW/9MTW.json) |
+| `9MTW` | `026` | 是 | [智控电饭煲](https://smarthome-drcn.dbankcdn.com/device/guide/9MTW/h5_001/index.html) | [9MTW Profile](https://smarthome-drcn.dbankcdn.com/device/guide/9MTW/9MTW.json) |
 | `9MTX` | `211` | 是 | [智控断路器](https://smarthome-drcn.dbankcdn.com/device/guide/9MTX/h5_001/index.html) | [9MTX Profile](https://smarthome-drcn.dbankcdn.com/device/guide/9MTX/9MTX.json) |
 | `9MYJ` | `063` | 是 | [智控炸锅](https://smarthome-drcn.dbankcdn.com/device/guide/9MYJ/h5_001/index.html) | [9MYJ Profile](https://smarthome-drcn.dbankcdn.com/device/guide/9MYJ/9MYJ.json) |
 
@@ -44,7 +44,7 @@
 | 直饮机 | `9MZY` | `waterPurifier`、`mode`、`waterMode`、`temperature`、`outletWater`、`status` | 水温目标绑气候实体（`field: ""` 关闭当前温度）；水量档位与取水开关分别绑 number / switch |
 | 压力传感器 | `9MTM` | `alarmBell` | 只有一个枚举，用 `binary_sensor` 承载：`"on": 2`、`"off": 1` |
 | 灭蚊器 | `9MTV` | `switch`、`delay` | `delay` 数组特性不在映射范围内，云端可能要求 `action` + `num` + `delay` 同发 |
-| 电饭煱 | `9MTW` | `switch`、`action`、`cooker`、`leftTime`、`commonFaultDetection`、`status` | `cooker` 只绑模式；故障自检按 `1/0` 上报布尔并附文本描述 |
+| 电饭煲 | `9MTW` | `switch`、`action`、`cooker`、`leftTime`、`commonFaultDetection`、`status` | `cooker` 只绑模式；故障自检按 `1/0` 上报布尔并附文本描述 |
 | 空气炸锅 | `9MYJ` | `action`、`recipes`、`workTime`、`leftTime`、`temperature`、`status` | `workTime` 为设定时长（可写），`leftTime` 为剩余时长（只读，单位秒）；`recipes` 的 `workFlow` 只写，不绑定 |
 | 空调 | `9MXO` | `switch`、`mode`、`temperature`、`fan` | 四条服务共绑一个 `climate` 实体；`on_mode` 指定开机切入的 hvac 模式，`fan` 的 `gear_values` 按实体档位填写 |
 
