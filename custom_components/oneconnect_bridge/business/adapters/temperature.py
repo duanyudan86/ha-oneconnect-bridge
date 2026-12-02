@@ -5,6 +5,15 @@
 exposes, and ``inletTemperature`` is the read-only inlet-side reading some
 Profiles carry next to ``temperature``; all four share ``current`` / ``target``,
 so they are declared as aliases here instead of duplicated adapters.
+
+品牌机型还会把整条温度服务直接命名为特性名：冰箱的 ``refrigerator`` /
+``freezer``（``st: temperature``，只有 ``target``）、``refrigeratorTemperatureC`` /
+``freezerTemperatureC``（``st`` 与 ``sid`` 同名，只有 ``current``）；华为为 HA
+构建的智控冰箱 ``9MYK`` 则用 ``heat`` 承载 ``refrigeratorFloat`` /
+``freezerFloat``，一条服务同时带 ``target`` 与 ``current``。
+
+一条服务跨两条实体（``select`` 给设定、``sensor`` 给读数）时，``bindings`` 里
+按「先设定、再读数」的顺序列出两个实体即可。
 """
 
 from __future__ import annotations
@@ -16,12 +25,34 @@ from ..models import ServiceRef
 from .service_type import require
 
 
+# current 与 target 可能分属两条实体：climate/sensor 给读数（climate 还兼给设定值），
+# select / input_select 只能给设定值，用于 Profile 里只有 target 的服务（如冰箱设定温度）。
+_CURRENT_DOMAINS = {"sensor", "climate"}
+_TARGET_DOMAINS = {"select", "input_select"}
+
+
 class TemperatureServiceAdapter:
     service_id = "temperature"
-    aliases = ("bathTemperature", "heatTemperature", "inletTemperature")
+    aliases = (
+        "bathTemperature",
+        "heatTemperature",
+        "inletTemperature",
+        # 冰箱 Profile 的两条温度服务：设定温度（target）与箱内读数（特性名即服务名）
+        "refrigerator",
+        "freezer",
+        "refrigeratorTemperatureC",
+        "freezerTemperatureC",
+        "vtRoom",
+        "vtRoomTemperature",
+        # 华为 HA 专属物模型 9MYK（智控冰箱）的两条温度服务
+        "refrigeratorFloat",
+        "freezerFloat",
+    )
 
     def validate_service(self, service: ServiceRef) -> None:
-        require(service, "temperature")
+        # 冰箱这类品牌机型把温度特性直接命名为服务名，st 与 sid 同名时同样放行；
+        # 9MYK 用 ``heat`` 承载两条温度服务。
+        require(service, "temperature", "heat", service.service_id)
         unknown = set(dict(service.contract)) - {
             "field",
             "target_field",
@@ -37,38 +68,62 @@ class TemperatureServiceAdapter:
         _constant_fields(service)
 
     def validate_entities(self, entity_ids: tuple[str, ...]) -> None:
-        if len(entity_ids) != 1:
-            raise ValueError("temperature requires exactly one sensor or climate entity")
-        domain, separator, object_id = entity_ids[0].partition(".")
-        if not separator or not object_id or domain not in {"sensor", "climate"}:
-            raise ValueError("temperature requires exactly one sensor or climate entity")
+        for entity_id in entity_ids:
+            domain, separator, object_id = entity_id.partition(".")
+            if not separator or not object_id:
+                raise ValueError("temperature entities must be entity IDs")
+            if domain not in _CURRENT_DOMAINS | _TARGET_DOMAINS:
+                raise ValueError(
+                    "temperature requires sensor, climate, select or input_select entities"
+                )
+        if len(entity_ids) == 1:
+            return
+        if len(entity_ids) != 2:
+            raise ValueError(
+                "temperature requires one entity, or a target entity plus a reading entity"
+            )
+        domains = [entity_id.partition(".")[0] for entity_id in entity_ids]
+        if not any(domain in _TARGET_DOMAINS for domain in domains):
+            raise ValueError("temperature pair needs a select/input_select target entity")
+        if "sensor" not in domains:
+            raise ValueError("temperature pair needs a sensor reading entity")
 
     async def read_state(
         self, hass, service: ServiceRef, entity_ids: tuple[str, ...]
     ) -> dict[str, object]:
         self.validate_service(service)
         self.validate_entities(entity_ids)
-        state = hass.states.get(entity_ids[0])
-        if state is None or state.state in {"unknown", "unavailable"}:
-            return {}
         field, target_field, scale = _measurement_contract(service)
-        domain = entity_ids[0].partition(".")[0]
-        if domain == "sensor":
-            if field is None:
-                return {}
-            value = _number(state.state)
-            return {field: _wire_number(value * scale)} if value is not None else {}
-
-        attributes = state.attributes
         result: dict[str, object] = {}
-        current = _number(attributes.get("current_temperature"))
-        if field is not None and current is not None:
-            result[field] = _wire_number(current * scale)
-        target = _number(attributes.get("temperature"))
-        if target is None:
-            target = _number(attributes.get("target_temperature"))
-        if target_field is not None and target is not None:
-            result[target_field] = _wire_number(target * scale)
+        for entity_id in entity_ids:
+            state = hass.states.get(entity_id)
+            if state is None or state.state in {"unknown", "unavailable"}:
+                continue
+            domain = entity_id.partition(".")[0]
+            if domain in _TARGET_DOMAINS:
+                # 只有 target 的服务：设定值以选项文本存在 select / input_select 上
+                if target_field is None:
+                    continue
+                value = _number(state.state)
+                if value is not None:
+                    result[target_field] = _wire_number(value * scale)
+                continue
+            if domain == "sensor":
+                if field is None:
+                    continue
+                value = _number(state.state)
+                if value is not None:
+                    result[field] = _wire_number(value * scale)
+                continue
+            attributes = state.attributes
+            current = _number(attributes.get("current_temperature"))
+            if field is not None and current is not None:
+                result[field] = _wire_number(current * scale)
+            target = _number(attributes.get("temperature"))
+            if target is None:
+                target = _number(attributes.get("target_temperature"))
+            if target_field is not None and target is not None:
+                result[target_field] = _wire_number(target * scale)
         result.update(_constant_fields(service))
         return result
 
@@ -81,20 +136,33 @@ class TemperatureServiceAdapter:
     ) -> None:
         self.validate_service(service)
         self.validate_entities(entity_ids)
-        if entity_ids[0].partition(".")[0] != "climate":
-            return
         _field, target_field, scale = _measurement_contract(service)
         if target_field is None:
             return
         target = _command_number(payload.get(target_field))
         if target is None:
             return
-        await hass.services.async_call(
-            "climate",
-            "set_temperature",
-            {"entity_id": entity_ids[0], "temperature": target / scale},
-            blocking=True,
-        )
+        for entity_id in entity_ids:
+            domain = entity_id.partition(".")[0]
+            if domain in _TARGET_DOMAINS:
+                option = _selector_option(hass.states.get(entity_id), target * scale)
+                if option is None:
+                    return
+                await hass.services.async_call(
+                    domain,
+                    "select_option",
+                    {"entity_id": entity_id, "option": option},
+                    blocking=True,
+                )
+                return
+            if domain == "climate":
+                await hass.services.async_call(
+                    "climate",
+                    "set_temperature",
+                    {"entity_id": entity_id, "temperature": target / scale},
+                    blocking=True,
+                )
+                return
 
 
 def _measurement_contract(
@@ -174,6 +242,23 @@ def _command_number(value: object) -> float | None:
 
 def _wire_number(value: float) -> int | float:
     return int(value) if value.is_integer() else value
+
+
+def _selector_option(state, target: float) -> str | None:
+    """从选项文本里挑出数值与 ``target`` 相同的那一项（冰箱设定温度是数字文本）。"""
+
+    if state is None:
+        return None
+    options = state.attributes.get("options")
+    if not isinstance(options, list):
+        return None
+    for option in options:
+        if not isinstance(option, str):
+            continue
+        value = _number(option)
+        if value is not None and abs(value - target) < 0.01:
+            return option
+    return None
 
 
 ADAPTER = TemperatureServiceAdapter()

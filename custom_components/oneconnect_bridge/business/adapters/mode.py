@@ -40,6 +40,9 @@ Alias
     adapter, per ``docs/service-adapter-contributing.md``.
     ``bathMode`` / ``zeroColdMode`` are the same shape on water heaters: a
     bathing-mode enum and a zero-cold-water mode enum, both over ``select``.
+
+``select`` 目标同时接受 HA 原生 ``select`` 与 YAML 定义的 ``input_select`` 助手：
+后者常用于 Profile 枚举值不是数字、又不想新建模板 select 的场景。
 """
 
 from __future__ import annotations
@@ -57,6 +60,8 @@ _WARNED: set[tuple[str, str]] = set()
 
 _DEFAULT_HA_TO_MODE = {"auto": 1, "cool": 2, "heat": 3, "fan_only": 4, "dry": 5}
 _TARGETS = {"climate": "climate", "select": "select"}
+# select 目标同时接受 HA 原生 select 与 YAML 定义的 input_select 助手。
+_SELECT_DOMAINS = {"select", "input_select"}
 
 
 class ModeServiceAdapter:
@@ -76,8 +81,9 @@ class ModeServiceAdapter:
         if len(entity_ids) != 1:
             raise ValueError("mode requires exactly one HA entity")
         domain, separator, _object_id = entity_ids[0].partition(".")
-        if not separator or domain not in set(_TARGETS.values()):
-            raise ValueError("mode requires one climate or select entity")
+        allowed = {"climate"} | _SELECT_DOMAINS
+        if not separator or domain not in allowed:
+            raise ValueError("mode requires one climate, select, or input_select entity")
 
     async def read_state(
         self, hass, service: ServiceRef, entity_ids: tuple[str, ...]
@@ -112,11 +118,11 @@ class ModeServiceAdapter:
             return
         entity_id = entity_ids[0]
         state = hass.states.get(entity_id)
-        if entity_id.partition(".")[0] == "select":
+        if entity_id.partition(".")[0] in _SELECT_DOMAINS:
             if state is not None and state.state == target:
                 return
             await hass.services.async_call(
-                "select",
+                entity_id.partition(".")[0],
                 "select_option",
                 {"entity_id": entity_id, "option": target},
                 blocking=True,
@@ -149,6 +155,8 @@ def _domain_matches(service: ServiceRef, entity_id: str) -> bool:
     target = _target(service)
     domain = entity_id.partition(".")[0]
     if domain == _TARGETS[target]:
+        return True
+    if target == "select" and domain in _SELECT_DOMAINS:
         return True
     key = (service.service_id, entity_id)
     if key not in _WARNED:

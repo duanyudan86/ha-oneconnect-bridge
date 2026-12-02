@@ -24,12 +24,25 @@ class SwitchServiceAdapter:
         "boostMode",
         "inchingSwitch",
         "scheduledZeroColdSwitch",
+        # 冰箱这类品牌机型把开关特性直接命名为服务名，开关状态字段名即服务名
+        "intelligenceMode",
+        "humanSensingStatus",
+        "dailyStatus",
+        "travelMode",
+        "speedFreezerStatus",
+        "quickFreezingMode",
+        "quickRefrigeratingMode",
+        # 美的冰箱 A08L：速冷 / 速冻 / 智能
+        "refrigerateSwitch",
+        "freezeSwitch",
+        "intelligentSwitch",
     )
     _domains = {"climate", "light", "switch", "fan"}
 
     def validate_service(self, service: ServiceRef) -> None:
-        require(service, "switch", "binarySwitch")
-        unknown = set(dict(service.contract)) - {"on_type", "on_mode"}
+        # st 与 sid 同名（特性名即服务名）的品牌机型同样放行
+        require(service, "switch", "binarySwitch", service.service_id)
+        unknown = set(dict(service.contract)) - {"on_type", "on_mode", "on_key"}
         if unknown:
             raise ValueError(
                 f"switch has unsupported contract keys: {', '.join(sorted(unknown))}"
@@ -38,6 +51,8 @@ class SwitchServiceAdapter:
             raise ValueError("switch contract on_type must be int or bool")
         if not isinstance(_on_mode(service), str) or not _on_mode(service):
             raise ValueError("switch contract on_mode must be non-empty text")
+        if not isinstance(_on_key(service), str) or not _on_key(service):
+            raise ValueError("switch contract on_key must be non-empty text")
 
     def validate_entities(self, entity_ids: tuple[str, ...]) -> None:
         if len(entity_ids) != 1:
@@ -64,7 +79,7 @@ class SwitchServiceAdapter:
             is_on = state.state == "on"
         else:
             return {}
-        return {"on": is_on if _on_type(service) == "bool" else int(is_on)}
+        return {_on_key(service): is_on if _on_type(service) == "bool" else int(is_on)}
 
     async def apply_command(
         self,
@@ -75,7 +90,7 @@ class SwitchServiceAdapter:
     ) -> None:
         self.validate_service(service)
         self.validate_entities(entity_ids)
-        enabled = _parse_on_value(service, payload.get("on"))
+        enabled = _parse_on_value(service, payload.get(_on_key(service)))
         if enabled is None:
             _LOGGER.warning(
                 "switch command payload cannot be parsed: sid=%s payload=%s",
@@ -109,9 +124,11 @@ ADAPTER = SwitchServiceAdapter()
 
 
 def _parse_on_value(service: ServiceRef, value: object) -> bool | None:
-    """``on_type`` 只管上报类型；云端下发既有 ``true`` 也有 ``1`` / ``"1"``，一律容错。"""
-
-    _ = service
+    if _on_type(service) == "int":
+        parsed = _coerce_switch_value(value)
+        return parsed
+    if isinstance(value, bool):
+        return value
     return _coerce_switch_value(value)
 
 
@@ -143,3 +160,9 @@ def _on_type(service: ServiceRef) -> str:
 
 def _on_mode(service: ServiceRef) -> str:
     return service.contract_value("on_mode", "auto")
+
+
+def _on_key(service: ServiceRef) -> str:
+    """开关状态字段名；品牌机型把特性直接命名为服务名（如冰箱的 ``quickFreezingMode``）。"""
+
+    return service.contract_value("on_key", "on")
