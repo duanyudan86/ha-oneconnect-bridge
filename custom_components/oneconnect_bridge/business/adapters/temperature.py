@@ -2,8 +2,9 @@
 
 ``sid`` is ``temperature`` for most Profiles; ``bathTemperature`` and
 ``heatTemperature`` are the per-circuit temperature services a wall-hung boiler
-exposes, with the same ``current`` / ``target`` characteristics, so they are
-declared as aliases here instead of duplicated adapters.
+exposes, and ``inletTemperature`` is the read-only inlet-side reading some
+Profiles carry next to ``temperature``; all four share ``current`` / ``target``,
+so they are declared as aliases here instead of duplicated adapters.
 """
 
 from __future__ import annotations
@@ -17,17 +18,23 @@ from .service_type import require
 
 class TemperatureServiceAdapter:
     service_id = "temperature"
-    aliases = ("bathTemperature", "heatTemperature")
+    aliases = ("bathTemperature", "heatTemperature", "inletTemperature")
 
     def validate_service(self, service: ServiceRef) -> None:
         require(service, "temperature")
-        unknown = set(dict(service.contract)) - {"field", "target_field", "scale"}
+        unknown = set(dict(service.contract)) - {
+            "field",
+            "target_field",
+            "scale",
+            "constants",
+        }
         if unknown:
             raise ValueError(
                 "temperature has unsupported contract keys: "
                 f"{', '.join(sorted(unknown))}"
             )
         _measurement_contract(service)
+        _constant_fields(service)
 
     def validate_entities(self, entity_ids: tuple[str, ...]) -> None:
         if len(entity_ids) != 1:
@@ -62,6 +69,7 @@ class TemperatureServiceAdapter:
             target = _number(attributes.get("target_temperature"))
         if target_field is not None and target is not None:
             result[target_field] = _wire_number(target * scale)
+        result.update(_constant_fields(service))
         return result
 
     async def apply_command(
@@ -116,6 +124,27 @@ def _measurement_contract(
     if not math.isfinite(scale) or scale <= 0:
         raise ValueError("temperature contract scale must be positive and finite")
     return field, target_field, scale
+
+
+def _constant_fields(service: ServiceRef) -> dict[str, int | float]:
+    """只读的固定特性（``max`` / ``min`` 这类上下限），每次同步随值一起上报。"""
+
+    raw = service.contract_value("constants", None)
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError("temperature contract constants must be a non-empty mapping")
+    result: dict[str, int | float] = {}
+    for name, value in raw.items():
+        if not isinstance(name, str) or not name:
+            raise ValueError("temperature contract constants keys must be text")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("temperature contract constants values must be numeric")
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError("temperature contract constants values must be finite")
+        result[name] = _wire_number(number)
+    return result
 
 
 def _number(value: object) -> float | None:

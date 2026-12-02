@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import logging
+
 from ..models import ServiceRef
 
 from .service_type import require
+
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class SwitchServiceAdapter:
@@ -72,6 +77,11 @@ class SwitchServiceAdapter:
         self.validate_entities(entity_ids)
         enabled = _parse_on_value(service, payload.get("on"))
         if enabled is None:
+            _LOGGER.warning(
+                "switch command payload cannot be parsed: sid=%s payload=%s",
+                service.service_id,
+                payload,
+            )
             return
         domain, _separator, _object_id = entity_ids[0].partition(".")
         if domain == "climate":
@@ -99,11 +109,32 @@ ADAPTER = SwitchServiceAdapter()
 
 
 def _parse_on_value(service: ServiceRef, value: object) -> bool | None:
-    if _on_type(service) == "int":
-        if isinstance(value, bool) or not isinstance(value, int) or value not in {0, 1}:
-            return None
-        return bool(value)
-    return value if isinstance(value, bool) else None
+    """``on_type`` 只管上报类型；云端下发既有 ``true`` 也有 ``1`` / ``"1"``，一律容错。"""
+
+    _ = service
+    return _coerce_switch_value(value)
+
+
+_TRUE_TEXTS = {"1", "true", "on", "yes"}
+_FALSE_TEXTS = {"0", "false", "off", "no"}
+
+
+def _coerce_switch_value(value: object) -> bool | None:
+    """云端的 ``on`` 有时是 ``true``，有时是 ``1`` / ``"1"``，统一收口。"""
+
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return bool(value) if value in {0, 1} else None
+    if isinstance(value, float):
+        return bool(int(value)) if value in {0.0, 1.0} else None
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in _TRUE_TEXTS:
+            return True
+        if text in _FALSE_TEXTS:
+            return False
+    return None
 
 
 def _on_type(service: ServiceRef) -> str:
