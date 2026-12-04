@@ -2,18 +2,47 @@
 
 from __future__ import annotations
 
+import logging
+
 from ..models import ServiceRef
+
+from .service_type import require
+
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class SwitchServiceAdapter:
     service_id = "switch"
-    aliases = ("switch1", "switch2", "switch3")
+    aliases = (
+        "switch1",
+        "switch2",
+        "switch3",
+        "heatSwitch",
+        "lightSwitch",
+        "zeroColdSwitch",
+        "boostMode",
+        "inchingSwitch",
+        "scheduledZeroColdSwitch",
+        # 冰箱这类品牌机型把开关特性直接命名为服务名，开关状态字段名即服务名
+        "intelligenceMode",
+        "humanSensingStatus",
+        "dailyStatus",
+        "travelMode",
+        "speedFreezerStatus",
+        "quickFreezingMode",
+        "quickRefrigeratingMode",
+        # 美的冰箱 A08L：速冷 / 速冻 / 智能
+        "refrigerateSwitch",
+        "freezeSwitch",
+        "intelligentSwitch",
+    )
     _domains = {"climate", "light", "switch", "fan"}
 
     def validate_service(self, service: ServiceRef) -> None:
-        if service.service_type not in {"switch", "binarySwitch"}:
-            raise ValueError("switch requires st: switch or binarySwitch")
-        unknown = set(dict(service.contract)) - {"on_type", "on_mode"}
+        # st 与 sid 同名（特性名即服务名）的品牌机型同样放行
+        require(service, "switch", "binarySwitch", service.service_id)
+        unknown = set(dict(service.contract)) - {"on_type", "on_mode", "on_key"}
         if unknown:
             raise ValueError(
                 f"switch has unsupported contract keys: {', '.join(sorted(unknown))}"
@@ -22,6 +51,8 @@ class SwitchServiceAdapter:
             raise ValueError("switch contract on_type must be int or bool")
         if not isinstance(_on_mode(service), str) or not _on_mode(service):
             raise ValueError("switch contract on_mode must be non-empty text")
+        if not isinstance(_on_key(service), str) or not _on_key(service):
+            raise ValueError("switch contract on_key must be non-empty text")
 
     def validate_entities(self, entity_ids: tuple[str, ...]) -> None:
         if len(entity_ids) != 1:
@@ -48,7 +79,7 @@ class SwitchServiceAdapter:
             is_on = state.state == "on"
         else:
             return {}
-        return {"on": is_on if _on_type(service) == "bool" else int(is_on)}
+        return {_on_key(service): is_on if _on_type(service) == "bool" else int(is_on)}
 
     async def apply_command(
         self,
@@ -59,8 +90,13 @@ class SwitchServiceAdapter:
     ) -> None:
         self.validate_service(service)
         self.validate_entities(entity_ids)
-        enabled = _parse_on_value(service, payload.get("on"))
+        enabled = _parse_on_value(service, payload.get(_on_key(service)))
         if enabled is None:
+            _LOGGER.warning(
+                "switch command payload cannot be parsed: sid=%s payload=%s",
+                service.service_id,
+                payload,
+            )
             return
         domain, _separator, _object_id = entity_ids[0].partition(".")
         if domain == "climate":
@@ -89,10 +125,33 @@ ADAPTER = SwitchServiceAdapter()
 
 def _parse_on_value(service: ServiceRef, value: object) -> bool | None:
     if _on_type(service) == "int":
-        if isinstance(value, bool) or not isinstance(value, int) or value not in {0, 1}:
-            return None
-        return bool(value)
-    return value if isinstance(value, bool) else None
+        parsed = _coerce_switch_value(value)
+        return parsed
+    if isinstance(value, bool):
+        return value
+    return _coerce_switch_value(value)
+
+
+_TRUE_TEXTS = {"1", "true", "on", "yes"}
+_FALSE_TEXTS = {"0", "false", "off", "no"}
+
+
+def _coerce_switch_value(value: object) -> bool | None:
+    """云端的 ``on`` 有时是 ``true``，有时是 ``1`` / ``"1"``，统一收口。"""
+
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return bool(value) if value in {0, 1} else None
+    if isinstance(value, float):
+        return bool(int(value)) if value in {0.0, 1.0} else None
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in _TRUE_TEXTS:
+            return True
+        if text in _FALSE_TEXTS:
+            return False
+    return None
 
 
 def _on_type(service: ServiceRef) -> str:
@@ -101,3 +160,9 @@ def _on_type(service: ServiceRef) -> str:
 
 def _on_mode(service: ServiceRef) -> str:
     return service.contract_value("on_mode", "auto")
+
+
+def _on_key(service: ServiceRef) -> str:
+    """开关状态字段名；品牌机型把特性直接命名为服务名（如冰箱的 ``quickFreezingMode``）。"""
+
+    return service.contract_value("on_key", "on")

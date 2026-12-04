@@ -72,6 +72,8 @@ import logging
 
 from ..models import ServiceRef
 
+from .service_type import require
+
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -131,8 +133,7 @@ class ActionServiceAdapter:
     aliases = ("leftAction",)
 
     def validate_service(self, service: ServiceRef) -> None:
-        if service.service_type != "action":
-            raise ValueError("action requires st: action")
+        require(service, "action")
         unknown = set(dict(service.contract)) - {"commands", "states", "idle"}
         if unknown:
             raise ValueError(
