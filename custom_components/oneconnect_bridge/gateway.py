@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import Future
 from dataclasses import dataclass
 import json
 import logging
@@ -25,7 +26,7 @@ from .const import (
     PIN_TTL_SECONDS,
     VIRTUAL_HARDWARE_VERSION,
 )
-from .business.child_manager import ChildManager
+from .business.child_manager import ChildManager, prune_child_registrations
 from .business.models import GatewayPlan
 from .core.cloud_runtime import (
     CloudM2MClient,
@@ -218,97 +219,122 @@ class GatewayRuntime:
         self._plan: GatewayPlan | None = None
         self._active_client: CloudM2MClient | None = None
         self._integration_version = ""
-        self._reload_queue: Queue[dict[str, object]] = Queue()
+        self._reload_queue: Queue[
+            tuple[GatewayPlan | None, Future[tuple[str, ...]]]
+        ] = Queue()
+        self._cleanup_disabled_mapping = False
         self._discovery_message_id = secrets.randbelow(0x10000)
 
     def set_gateway_plan(self, plan: GatewayPlan | None) -> None:
         """Attach the compiled child plan for this gateway instance."""
 
-        self._plan = plan
-        self._child_manager = (
-            ChildManager(self.store, plan) if plan is not None else None
-        )
-        if self._child_manager is not None and self._entity_bridge is not None:
-            self._child_manager.set_entity_bridge(self._entity_bridge)
+        with self._lock:
+            self._plan = plan
+            self._child_manager = ChildManager(self.store, plan) if plan is not None else None
+            if self._child_manager is not None and self._entity_bridge is not None:
+                self._child_manager.set_entity_bridge(self._entity_bridge)
         self._notify()
+
+    @property
+    def gateway_plan(self) -> GatewayPlan | None:
+        with self._lock:
+            return self._plan
 
     @property
     def child_count(self) -> int:
         """Return the number of child-device entries in the active plan."""
 
-        plan = self._plan
+        plan = self.gateway_plan
         return len(plan.children) if plan is not None else 0
 
-    def reload_plan(self, plan: GatewayPlan | None, *, timeout: float = 120.0) -> None:
-        """Apply one mapping plan through this gateway's cloud worker."""
-
+    def reload_plan(
+        self, plan: GatewayPlan | None, *, timeout: float = 120.0
+    ) -> tuple[str, ...]:
+        """Wait for the applied plan and return any pending cloud deletions."""
         with self._lock:
-            client = self._active_client
-            thread = self._cloud_thread
-        if client is None or thread is None or not thread.is_alive():
-            self.set_gateway_plan(plan)
-            return
-        request: dict[str, object] = {
-            "event": threading.Event(),
-            "plan": plan,
-            "abandoned": False,
-        }
-        self._reload_queue.put(request)
-        event = request["event"]
-        assert isinstance(event, threading.Event)
-        if not event.wait(timeout):
-            request["abandoned"] = True
-            raise TimeoutError(f"gateway {self.serial} child reload timed out")
-        error = request.get("error")
-        if isinstance(error, Exception):
-            raise error
+            if self._cloud_stop.is_set():
+                raise RuntimeError("gateway is stopping")
+            if self._active_client is None:
+                self._cleanup_disabled_mapping = plan is None
+                self.set_gateway_plan(plan)
+                return ()
+            result: Future[tuple[str, ...]] = Future()
+            self._reload_queue.put((plan, result))
+
+        try:
+            return result.result(timeout=timeout)
+        except TimeoutError:
+            # Once the cloud worker starts, wait for the real outcome. A
+            # timeout cannot undo requests that have already reached the cloud.
+            if result.cancel():
+                raise TimeoutError(f"gateway {self.serial} child reload did not start") from None
+            return result.result()
 
     def _process_reload_requests(self, client: CloudM2MClient) -> None:
-        while True:
+        while not self._cloud_stop.is_set():
             try:
-                request = self._reload_queue.get_nowait()
+                plan, result = self._reload_queue.get_nowait()
             except Empty:
                 return
-            event = request["event"]
-            plan = request["plan"]
-            assert isinstance(event, threading.Event)
-            if request.get("abandoned"):
-                event.set()
+            if not result.set_running_or_notify_cancel():
                 continue
-            old_manager = self._child_manager
-            old_callback = client.on_child_command
             try:
-                new_manager = ChildManager(self.store, plan) if plan is not None else None
-                if new_manager is not None and self._entity_bridge is not None:
-                    new_manager.set_entity_bridge(self._entity_bridge)
-                if new_manager is not None:
-                    access_token = client.online_access_token
-                    if access_token is None:
-                        raise RuntimeError("parent cloud session has no access token")
-                    if not new_manager.register_on_session(
-                        client,
-                        access_token,
-                        integration_version=self._integration_version,
-                        hardware_version=self._integration_version,
-                    ):
-                        raise RuntimeError("one or more child operations failed")
-                else:
-                    access_token = client.online_access_token
-                    if access_token is None:
-                        raise RuntimeError("parent cloud session has no access token")
-                    client.on_child_command = None
-                if old_manager is not None:
-                    old_manager.prune_removed_children(client, access_token, plan)
-                self._child_manager = new_manager
-                self._plan = plan
-                self._notify()
-                _LOGGER.info("Gateway %s child mapping reload completed", self.serial)
-            except Exception as error:  # noqa: BLE001 - preserve old plan
-                client.on_child_command = old_callback
-                request["error"] = error
-                _LOGGER.error("Gateway %s child mapping reload failed: %s", self.serial, error)
-            finally:
-                event.set()
+                failed_deletions = self._apply_reload(client, plan)
+            except Exception as error:  # noqa: BLE001 - return the error to HA
+                result.set_exception(error)
+            else:
+                result.set_result(failed_deletions)
+
+    def _apply_reload(
+        self, client: CloudM2MClient, plan: GatewayPlan | None
+    ) -> tuple[str, ...]:
+        if self._cloud_stop.is_set():
+            raise RuntimeError("gateway is stopping")
+        access_token = client.online_access_token
+        if access_token is None:
+            raise RuntimeError("parent cloud session has no access token")
+
+        new_manager = ChildManager(self.store, plan) if plan is not None else None
+        if new_manager is not None:
+            if self._entity_bridge is not None:
+                new_manager.set_entity_bridge(self._entity_bridge)
+            if not new_manager.register_on_session(
+                client,
+                access_token,
+                integration_version=self._integration_version,
+                hardware_version=self._integration_version,
+            ):
+                raise RuntimeError("one or more child operations failed")
+
+        material_paths = self.store.child_material_paths()
+        with self._lock:
+            if self._cloud_stop.is_set():
+                raise RuntimeError("gateway stopped before the child mapping was applied")
+            client.on_child_command = (
+                new_manager.handle_cloud_command if new_manager is not None else None
+            )
+            self._child_manager = new_manager
+            self._plan = plan
+            self._cleanup_disabled_mapping = plan is None
+        self._notify()
+        return prune_child_registrations(
+            self.store,
+            client,
+            access_token,
+            material_paths,
+            new_manager.registered_paths if new_manager is not None else set(),
+            self._cloud_stop,
+        )
+
+    def _fail_pending_reloads(self) -> None:
+        """Reject queued requests belonging to a disconnected cloud session."""
+        while True:
+            try:
+                _, result = self._reload_queue.get_nowait()
+            except Empty:
+                return
+            if result.set_running_or_notify_cancel():
+                result.set_exception(RuntimeError("cloud session ended before child reload started"))
 
     def set_entity_bridge(self, entity_bridge) -> None:
         """Attach the HA adapter used by child state/control handling."""
@@ -317,12 +343,17 @@ class GatewayRuntime:
         if self._child_manager is not None:
             self._child_manager.set_entity_bridge(entity_bridge)
 
-    def enqueue_child_state(self, child_key: str, state: dict[str, dict[str, object]]) -> bool:
-        """Queue a state snapshot produced by Home Assistant."""
-
-        if self._child_manager is not None:
-            return self._child_manager.enqueue_state_snapshot(child_key, state)
-        return False
+    def enqueue_child_state(
+        self,
+        child_key: str,
+        state: dict[str, dict[str, object]],
+        *,
+        plan: GatewayPlan,
+    ) -> bool:
+        """Queue a snapshot only while its originating HA plan is active."""
+        with self._lock:
+            manager = self._child_manager if self._plan is plan else None
+        return manager is not None and manager.enqueue_state_snapshot(child_key, state)
 
     @property
     def status(self) -> str:
@@ -447,7 +478,9 @@ class GatewayRuntime:
     def stop(self) -> None:
         self._stopped = True
         self.broker.unregister(self)
-        self._cloud_stop.set()
+        with self._lock:
+            self._cloud_stop.set()
+            self._fail_pending_reloads()
         thread = self._cloud_thread
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=10.0)
@@ -618,12 +651,17 @@ class GatewayRuntime:
                         RECONNECT_MAX_DELAY_SECONDS,
                     )
                     continue
-                self._active_client = client
-                if session_state is None:
-                    result = client.run(stop_event=self._cloud_stop)
-                else:
-                    result = client.run_bound(session_state, self._cloud_stop)
-                self._active_client = None
+                with self._lock:
+                    self._active_client = client
+                try:
+                    if session_state is None:
+                        result = client.run(stop_event=self._cloud_stop)
+                    else:
+                        result = client.run_bound(session_state, self._cloud_stop)
+                finally:
+                    with self._lock:
+                        self._active_client = None
+                        self._fail_pending_reloads()
                 if self._cloud_stop.is_set():
                     self._set_status("offline")
                     break
@@ -686,14 +724,33 @@ class GatewayRuntime:
         access_token: str,
         integration_version: str,
     ) -> None:
+        if self._cloud_stop.is_set():
+            return
         manager = self._child_manager
         if manager is None:
+            if not self._cleanup_disabled_mapping:
+                return
+        else:
+            client.on_child_command = manager.handle_cloud_command
+            if not manager.register_on_session(
+                client,
+                access_token,
+                integration_version=integration_version,
+                hardware_version=self._integration_version,
+            ):
+                return
+        try:
+            material_paths = self.store.child_material_paths()
+        except OSError as error:
+            _LOGGER.warning("Cannot read registrations for gateway %s: %s", self.serial, error)
             return
-        manager.register_on_session(
+        prune_child_registrations(
+            self.store,
             client,
             access_token,
-            integration_version=integration_version,
-            hardware_version=self._integration_version,
+            material_paths,
+            manager.registered_paths if manager is not None else set(),
+            self._cloud_stop,
         )
 
     def _next_discovery_message_id(self) -> int:

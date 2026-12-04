@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 
@@ -146,13 +147,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if old_startup_remover is not None:
             old_startup_remover()
         if plan is not None:
+            def enqueue_state(child_key, state):
+                return runtime.enqueue_child_state(child_key, state, plan=plan)
+
             data["state_removers"][entry.entry_id] = entity_bridge.setup_state_listener(
                 plan,
-                runtime.enqueue_child_state,
+                enqueue_state,
             )
             data["startup_sync_removers"][entry.entry_id] = entity_bridge.schedule_startup_sync(
                 plan,
-                runtime.enqueue_child_state,
+                enqueue_state,
             )
 
     install_state_listeners(gateway_plan)
@@ -169,43 +173,64 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             runtime.serial,
         )
 
+    def sync_applied_plan() -> None:
+        mapping = data["gateway_mappings"].get(entry.entry_id)
+        if mapping is None or data["runtimes"].get(entry.entry_id) is not runtime:
+            return
+        plan = runtime.gateway_plan
+        if mapping["plan"] is not plan:
+            install_state_listeners(plan)
+            mapping["plan"] = plan
+
+    reload_lock = asyncio.Lock()
+
     async def reload_children() -> None:
-        current_path = data["gateway_mappings"][entry.entry_id]["path"]
-        if current_path is None:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="mapping_file_unavailable",
-            )
-        try:
-            new_plan = await hass.async_add_executor_job(
-                load_enabled_mapping,
-                current_path,
-            )
-            await hass.async_add_executor_job(runtime.reload_plan, new_plan)
-        except MappingConfigError as error:
-            _LOGGER.error("Gateway %s child mapping is invalid: %s", runtime.serial, error)
-            create_notification(
-                "mapping_not_reloaded",
-                notification_id=mapping_notification_id,
-                serial=runtime.serial,
-                error=str(error),
-            )
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="mapping_reload_failed",
-                translation_placeholders={"error": str(error)},
-            ) from error
-        except Exception as error:  # noqa: BLE001 - button reports failure in logs
-            _LOGGER.error("Gateway %s child mapping reload failed: %s", runtime.serial, error)
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="mapping_reload_failed",
-                translation_placeholders={"error": str(error)},
-            ) from error
-        persistent_notification.async_dismiss(hass, mapping_notification_id)
-        data["gateway_mappings"][entry.entry_id]["plan"] = new_plan
-        install_state_listeners(new_plan)
-        _LOGGER.info("Gateway %s child mapping reload requested", runtime.serial)
+        async with reload_lock:
+            current_path = data["gateway_mappings"][entry.entry_id]["path"]
+            if current_path is None:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="mapping_file_unavailable",
+                )
+            try:
+                new_plan = await hass.async_add_executor_job(
+                    load_enabled_mapping,
+                    current_path,
+                )
+                failed_deletions = await hass.async_add_executor_job(runtime.reload_plan, new_plan)
+            except MappingConfigError as error:
+                _LOGGER.error("Gateway %s child mapping is invalid: %s", runtime.serial, error)
+                create_notification(
+                    "mapping_not_reloaded",
+                    notification_id=mapping_notification_id,
+                    serial=runtime.serial,
+                    error=str(error),
+                )
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="mapping_reload_failed",
+                    translation_placeholders={"error": str(error)},
+                ) from error
+            except Exception as error:  # noqa: BLE001 - button reports failure in logs
+                _LOGGER.error("Gateway %s child mapping reload failed: %s", runtime.serial, error)
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="mapping_reload_failed",
+                    translation_placeholders={"error": str(error)},
+                ) from error
+            if data["runtimes"].get(entry.entry_id) is not runtime:
+                return
+            sync_applied_plan()
+            if failed_deletions:
+                create_notification(
+                    "mapping_cleanup_pending",
+                    notification_id=mapping_notification_id,
+                    serial=runtime.serial,
+                    children=", ".join(failed_deletions),
+                )
+            else:
+                persistent_notification.async_dismiss(hass, mapping_notification_id)
+            _LOGGER.info("Gateway %s child mapping reload completed", runtime.serial)
 
     data.setdefault("reload_callbacks", {})[entry.entry_id] = reload_children
     forwarded_entries: set[str] = data.setdefault("forwarded_entries", set())
@@ -250,6 +275,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     def on_runtime_change() -> None:
         def update_on_loop() -> None:
+            if data["runtimes"].get(entry.entry_id) is not runtime:
+                return
+            sync_applied_plan()
             sync_pairing_notification()
             schedule_platforms_if_online()
 

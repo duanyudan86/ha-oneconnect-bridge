@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import secrets
-from threading import Lock, RLock
+from threading import Event, Lock, RLock
 
 from ..core.cloud_runtime import (
     CloudM2MClient,
@@ -26,7 +28,7 @@ from .child_protocol import (
     material_from_storage,
     parse_batch_bind_response,
 )
-from .models import GatewayPlan
+from .models import ChildPlan, GatewayPlan
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -45,6 +47,7 @@ class ChildManager:
         self._lock = RLock()
         self._client: CloudM2MClient | None = None
         self._access_token: str | None = None
+        self.registered_paths: set[str] = set()
         self._pending_state: dict[str, dict[str, dict[str, object]]] = {}
 
     def set_entity_bridge(self, entity_bridge) -> None:
@@ -60,7 +63,7 @@ class ChildManager:
         integration_version: str,
         hardware_version: str,
     ) -> bool:
-        """Reconcile all declared children before parent heartbeat starts."""
+        """Prepare all declared children before removing obsolete registrations."""
 
         if len(self.plan.children) > MAX_CHILD_DEVICES_PER_GATEWAY:
             _LOGGER.error(
@@ -71,7 +74,7 @@ class ChildManager:
             )
             return False
 
-        client.on_child_command = self.handle_cloud_command
+        self.registered_paths.clear()
         with self._lock:
             self._client = client
             self._access_token = access_token
@@ -94,58 +97,57 @@ class ChildManager:
                     client.serial_number,
                     error,
                 )
-        self.prune_removed_children(client, access_token, self.plan)
         return success
 
     def _register_one(
         self,
         client: CloudM2MClient,
         access_token: str,
-        child,
+        child: ChildPlan,
         *,
         integration_version: str,
         hardware_version: str,
     ) -> None:
-        stored_identity = self.store.read_json(f"children/{child.key}/identity.json")
-        if (
-            stored_identity is not None
-            and stored_identity.get("product_id") != child.product.prod_id
-        ):
-            self._remove_stored_child(client, access_token, child.key)
-            stored_identity = None
+        product = (child.product.prod_id, child.product.sub_prod_id)
+        product_key = hashlib.sha256(json.dumps(product).encode("utf-8")).hexdigest()
+        child_root = f"children/{child.key}"
+        material_path = f"{child_root}/bindings/{product_key}.json"
+        stored = self.store.read_json(material_path)
 
-        material_path = f"children/{child.key}/material.json"
-        if stored_identity is not None:
-            identity = self._identity_from_storage(child.key, stored_identity)
-            stored_material = self.store.read_json(material_path)
-            if stored_material is not None:
-                material = material_from_storage(stored_material)
-                if (
-                    material.serial_number != identity.serial_number
-                    or material.udid != identity.udid
-                ):
+        if stored is None:
+            # Existing registrations keep their cloud identity and file layout
+            # until that product is removed from the mapping.
+            legacy_path = f"{child_root}/material.json"
+            legacy_material = self.store.read_json(legacy_path)
+            legacy_identity = self.store.read_json(f"{child_root}/identity.json")
+            legacy = legacy_identity if legacy_identity is not None else legacy_material
+            if legacy is not None and (
+                legacy.get("product_id"), legacy.get("sub_product_id")
+            ) == product:
+                if legacy_material is None:
                     raise ChildProtocolError(
-                        f"stored material for {child.key} does not match its identity"
+                        f"stored identity for {child.key} has no material; restore "
+                        f"{legacy_path} or clear the stored child identity before binding it again"
                     )
-                self._activate_child(
-                    client,
-                    access_token,
-                    child,
-                    identity,
-                    material,
-                    integration_version=integration_version,
-                    hardware_version=hardware_version,
-                )
-                return
-            raise ChildProtocolError(
-                f"stored identity for {child.key} has no material; restore "
-                f"children/{child.key}/material.json or delete "
-                f"children/{child.key}/identity.json to bind again"
-            )
+                identity = self._identity_from_storage(child.key, legacy)
+                material_path = legacy_path
+                stored = legacy_material
+            else:
+                identity = self._new_identity(child)
+        else:
+            identity = self._identity_from_storage(child.key, stored)
 
-        identity = self._new_identity(child)
-        material: ChildMaterial | None = None
-        try:
+        if stored is not None:
+            material = material_from_storage(stored)
+            if (
+                material.serial_number != identity.serial_number
+                or material.udid != identity.udid
+                or (identity.product_id, identity.sub_product_id) != product
+            ):
+                raise ChildProtocolError(
+                    f"stored material for {child.key} does not match its identity"
+                )
+        else:
             response = client.request(
                 "child_batch_bind",
                 build_batch_bind_request(
@@ -159,39 +161,47 @@ class ChildManager:
                 ),
             )
             material = parse_batch_bind_response(response, identity=identity)
-            self._activate_child(
-                client,
-                access_token,
-                child,
-                identity,
-                material,
-                integration_version=integration_version,
-                hardware_version=hardware_version,
-            )
-        except Exception:
-            if material is not None:
-                self._delete_cloud_child(
-                    client, access_token, material, "child_batch_delete_failed_registration"
+            # Persist the new registration before activation. A failed reload
+            # can retry it without losing the previous product's credentials.
+            try:
+                self.store.write_json(
+                    material_path,
+                    material.as_storage(
+                        product_id=identity.product_id,
+                        sub_product_id=identity.sub_product_id,
+                    ),
                 )
-            raise
+            except OSError:
+                try:
+                    if not self.store.path(material_path).is_file():
+                        _delete_cloud_registration(
+                            client,
+                            access_token,
+                            material,
+                            "child_batch_delete_failed_registration",
+                        )
+                except (OSError, ValueError, CloudRuntimeError) as error:
+                    _LOGGER.warning(
+                        "Could not undo registration for child %s: %s", child.key, error
+                    )
+                raise
 
-        self.store.write_json(
-            f"children/{child.key}/identity.json",
-            self._identity_storage(identity),
+        self._activate_child(
+            client,
+            access_token,
+            child,
+            identity,
+            material,
+            integration_version=integration_version,
+            hardware_version=hardware_version,
         )
-        self.store.write_json(
-            material_path,
-            material.as_storage(
-                product_id=identity.product_id,
-                sub_product_id=identity.sub_product_id,
-            ),
-        )
+        self.registered_paths.add(material_path)
 
     def _activate_child(
         self,
         client: CloudM2MClient,
         access_token: str,
-        child,
+        child: ChildPlan,
         identity: ChildIdentity,
         material: ChildMaterial,
         *,
@@ -318,28 +328,6 @@ class ChildManager:
                         service_id,
                         error,
                     )
-
-    def prune_removed_children(
-        self,
-        client: CloudM2MClient,
-        access_token: str,
-        desired_plan: GatewayPlan | None,
-    ) -> None:
-        """Delete old child entries absent from the newly loaded YAML plan."""
-
-        desired_keys = (
-            {child.key for child in desired_plan.children}
-            if desired_plan is not None
-            else set()
-        )
-        known_keys = {
-            child.key for child in self.plan.children
-        } | set(self.store.read_child_materials())
-        for child_key in sorted(known_keys - desired_keys):
-            self._remove_stored_child(
-                client, access_token, child_key, "child_batch_delete_removed"
-            )
-            _LOGGER.info("Removed child %s from gateway storage", child_key)
 
     def handle_cloud_command(
         self, client: CloudM2MClient, message
@@ -470,66 +458,58 @@ class ChildManager:
             sub_product_id=child.product.sub_prod_id,
         )
 
-    @staticmethod
-    def _identity_storage(identity: ChildIdentity) -> dict[str, str]:
-        return {
-            "schema": "hwhomebridge-python.child-identity.v1",
-            "product_id": identity.product_id,
-            "sub_product_id": identity.sub_product_id,
-            "serial_number": identity.serial_number,
-            "udid": identity.udid,
-        }
 
-    def _remove_stored_child(
-        self,
-        client: CloudM2MClient,
-        access_token: str,
-        child_key: str,
-        request_name: str = "child_batch_delete_replaced",
-    ) -> None:
+def prune_child_registrations(
+    store: GatewayStore,
+    client: CloudM2MClient,
+    access_token: str,
+    material_paths: list[tuple[str, str]],
+    registered_paths: set[str],
+    stop_event: Event,
+) -> tuple[str, ...]:
+    """Retain failed deletions on disk so the next reload can retry them."""
+    failed: list[str] = []
+    for child_key, relative in material_paths:
+        if relative in registered_paths:
+            continue
+        if stop_event.is_set():
+            failed.append(child_key)
+            continue
         try:
-            stored_material = self.store.read_json(
-                f"children/{child_key}/material.json"
+            stored = store.read_json(relative)
+            if stored is None:
+                continue
+            material = material_from_storage(stored)
+            if stop_event.is_set():
+                failed.append(child_key)
+                continue
+            _delete_cloud_registration(
+                client, access_token, material, "child_batch_delete_removed",
             )
-            if stored_material is not None:
-                self._delete_cloud_child(
-                    client,
-                    access_token,
-                    material_from_storage(stored_material),
-                    request_name,
-                )
-        except Exception as error:  # noqa: BLE001 - local cleanup must continue
-            _LOGGER.warning("Unable to delete old child %s from cloud: %s", child_key, error)
-        finally:
-            self.store.remove_child(child_key)
-            with self._lock:
-                for dev_id, record in tuple(self._materials.items()):
-                    if record[0].key == child_key:
-                        del self._materials[dev_id]
-                self._pending_state.pop(child_key, None)
-            _LOGGER.info("Discarded previous product state for child %s", child_key)
+            # A replacement runtime may now own this registration's storage.
+            if stop_event.is_set():
+                failed.append(child_key)
+                continue
+            store.remove_child_material(child_key, relative)
+        except (ValueError, OSError, CloudRuntimeError) as error:
+            failed.append(child_key)
+            _LOGGER.warning("Unable to remove child %s from cloud: %s", child_key, error)
+        else:
+            _LOGGER.info("Removed obsolete registration for child %s", child_key)
+    return tuple(dict.fromkeys(failed))
 
-    @staticmethod
-    def _delete_cloud_child(
-        client: CloudM2MClient,
-        access_token: str,
-        material: ChildMaterial,
-        request_name: str,
-    ) -> None:
-        try:
-            response = client.request(
-                request_name,
-                build_batch_delete_request(
-                    access_token=access_token,
-                    token=secrets.token_bytes(2),
-                    material=material,
-                ),
-            )
-            if response.get("errcode") != 0:
-                _LOGGER.warning(
-                    "Cloud child delete devId=%s returned %s",
-                    material.dev_id,
-                    response.get("errcode"),
-                )
-        except Exception as error:  # noqa: BLE001 - caller owns local cleanup
-            _LOGGER.warning("Cloud child delete devId=%s failed: %s", material.dev_id, error)
+
+def _delete_cloud_registration(
+    client: CloudM2MClient, access_token: str, material: ChildMaterial, stage: str
+) -> None:
+    response = client.request(
+        stage,
+        build_batch_delete_request(
+            access_token=access_token,
+            token=secrets.token_bytes(2),
+            material=material,
+        ),
+    )
+    errcode = response.get("errcode")
+    if type(errcode) is not int or errcode != 0:
+        raise CloudRuntimeError(f"cloud returned deletion errcode {errcode}")

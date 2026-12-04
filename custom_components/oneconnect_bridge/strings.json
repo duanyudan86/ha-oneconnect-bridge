@@ -70,6 +70,8 @@
     "mapping_not_loaded_message": "Child-device configuration for gateway `{serial}` was not loaded:\n\n{error}\n\nFix mapping.yaml and select \"Reload child-device configuration\".",
     "mapping_not_reloaded_title": "OneConnect Bridge child-device configuration",
     "mapping_not_reloaded_message": "Child-device configuration for gateway `{serial}` was not reloaded:\n\n{error}\n\nThe previous configuration remains active. Fix mapping.yaml and try again.",
+    "mapping_cleanup_pending_title": "OneConnect Bridge cloud cleanup pending",
+    "mapping_cleanup_pending_message": "The child-device mapping for gateway `{serial}` was applied. The previous registrations for {children} could not be removed from the cloud. Reload the mapping to retry cleanup.",
     "pairing_title": "OneConnect Bridge pairing",
     "pairing_message": "Gateway: **`{serial}`** is waiting for pairing.\n\n# PIN: {pin}\n\nOpen Huawei Smart Life, select Add gateway, and enter the PIN manually."
   },

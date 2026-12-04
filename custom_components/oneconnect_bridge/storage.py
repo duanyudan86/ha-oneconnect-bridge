@@ -56,26 +56,33 @@ class GatewayStore:
             raise ValueError(f"stored JSON object expected: {path}")
         return value
 
-    def read_child_materials(self) -> dict[str, dict[str, Any]]:
-        """Read all child material files in this gateway's storage scope."""
-
+    def child_material_paths(self) -> list[tuple[str, str]]:
+        """List legacy and product-specific registrations for each child key."""
         children_root = self.root / "children"
         if not children_root.is_dir():
-            return {}
+            return []
 
-        materials: dict[str, dict[str, Any]] = {}
+        paths: list[tuple[str, str]] = []
         for child_root in sorted(children_root.iterdir(), key=lambda path: path.name):
             if not child_root.is_dir():
                 continue
-            material_path = child_root / "material.json"
-            if not material_path.is_file():
-                materials[child_root.name] = {}
-                continue
+            legacy = child_root / "material.json"
+            if legacy.is_file():
+                paths.append((child_root.name, legacy.relative_to(self.root).as_posix()))
+            for binding in sorted((child_root / "bindings").glob("*.json")):
+                if binding.is_file():
+                    paths.append((child_root.name, binding.relative_to(self.root).as_posix()))
+        return paths
+
+    def read_child_materials(self) -> dict[str, dict[str, Any]]:
+        """Read credentials for cloud cleanup when removing the gateway."""
+        materials: dict[str, dict[str, Any]] = {}
+        for _, relative in self.child_material_paths():
             try:
-                value = json.loads(material_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
+                value = self.read_json(relative)
+            except (OSError, ValueError):
                 value = None
-            materials[child_root.name] = value if isinstance(value, dict) else {}
+            materials[relative.removeprefix("children/")] = value or {}
         return materials
 
     def write_json(self, relative: str, value: dict[str, Any]) -> Path:
@@ -115,14 +122,9 @@ class GatewayStore:
         if root.is_dir():
             shutil.rmtree(root)
 
-    def remove_child(self, key: str) -> None:
-        """Remove exactly one child storage scope."""
-
-        if not is_safe_child_key(key):
-            raise ValueError("child key contains an unsafe path character")
-        children_root = (self.root / "children").resolve()
-        child_root = (children_root / key).resolve()
-        if child_root.parent != children_root or child_root.name != key:
-            raise ValueError("refusing to remove an unexpected child path")
-        if child_root.is_dir():
-            shutil.rmtree(child_root)
+    def remove_child_material(self, key: str, relative: str) -> None:
+        """Forget one registration after the cloud confirmed its removal."""
+        child_root = f"children/{key}"
+        if relative == f"{child_root}/material.json":
+            self.path(f"{child_root}/identity.json").unlink(missing_ok=True)
+        self.path(relative).unlink(missing_ok=True)
