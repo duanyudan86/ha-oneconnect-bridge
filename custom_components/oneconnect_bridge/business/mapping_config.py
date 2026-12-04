@@ -4,6 +4,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from yaml.constructor import ConstructorError
+from yaml.nodes import MappingNode
 
 from ..const import MAX_CHILD_DEVICES_PER_GATEWAY
 from ..storage import is_safe_child_key
@@ -13,6 +15,46 @@ from .models import ChildPlan, GatewayPlan, ProductSpec, ServiceBinding, Service
 
 class MappingConfigError(ValueError):
     pass
+
+
+class _MappingLoader(yaml.SafeLoader):
+    """Reject repeated keys while preserving YAML merge overrides."""
+
+    def __init__(self, stream: str) -> None:
+        super().__init__(stream)
+        self._checked_mappings: set[MappingNode] = set()
+
+    def flatten_mapping(self, node: MappingNode) -> None:
+        # Merge sources can be visited again through aliases after flattening.
+        if node not in self._checked_mappings:
+            self._checked_mappings.add(node)
+            seen = set()
+            merge_key = object()
+            for key_node, _ in node.value:
+                if key_node.tag == "tag:yaml.org,2002:merge":
+                    key = merge_key
+                elif key_node.tag == "tag:yaml.org,2002:value":
+                    key = key_node.value
+                else:
+                    key = self.construct_object(key_node)
+                try:
+                    duplicate = key in seen
+                    seen.add(key)
+                except TypeError as error:
+                    raise ConstructorError(
+                        "while constructing a mapping",
+                        node.start_mark,
+                        "found an unhashable key",
+                        key_node.start_mark,
+                    ) from error
+                if duplicate:
+                    raise ConstructorError(
+                        "while constructing a mapping",
+                        node.start_mark,
+                        f"found duplicate key {key_node.value!r}",
+                        key_node.start_mark,
+                    )
+        super().flatten_mapping(node)
 
 
 DEFAULT_HA_PRODUCT_FIELDS = {
@@ -28,12 +70,18 @@ def load_enabled_mapping(path: Path) -> GatewayPlan | None:
     """Load service-selected child projections from a gateway mapping."""
 
     try:
-        value = yaml.safe_load(path.read_text(encoding="utf-8"))
+        value = yaml.load(path.read_text(encoding="utf-8"), Loader=_MappingLoader)
     except (OSError, yaml.YAMLError) as error:
         raise MappingConfigError(f"unable to read gateway mapping {path}: {error}") from error
-    if not isinstance(value, dict) or value.get("schema") != 1:
+    if not isinstance(value, dict):
         raise MappingConfigError("gateway mapping must have schema: 1")
-    if value.get("enabled") is not True:
+    schema = value.get("schema")
+    if type(schema) is not int or schema != 1:
+        raise MappingConfigError("gateway mapping must have schema: 1")
+    enabled = value.get("enabled")
+    if not isinstance(enabled, bool):
+        raise MappingConfigError("gateway mapping must set enabled to true or false")
+    if not enabled:
         return None
 
     gateway_serial = value.get("gateway_serial")
