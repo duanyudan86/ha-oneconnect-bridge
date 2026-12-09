@@ -57,6 +57,8 @@ import logging
 
 from ..models import ServiceRef
 
+from .service_type import require
+
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,8 +81,7 @@ class StatusServiceAdapter:
     _domains = {"cover", "binary_sensor", "sensor", "select"}
 
     def validate_service(self, service: ServiceRef) -> None:
-        if service.service_type != "status":
-            raise ValueError("status requires st: status")
+        require(service, "status")
         unknown = set(dict(service.contract)) - {"states", "fallback"}
         if unknown:
             raise ValueError(
